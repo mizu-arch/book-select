@@ -1,0 +1,10 @@
+[Unit]
+Description=Check GitHub for BOOK SELECT updates
+
+[Timer]
+OnCalendar=*:25
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

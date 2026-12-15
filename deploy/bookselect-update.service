@@ -1,0 +1,8 @@
+[Unit]
+Description=BOOK SELECT auto update from GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/book-select/deploy/update.sh
