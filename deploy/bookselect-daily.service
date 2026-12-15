@@ -1,0 +1,12 @@
+[Unit]
+Description=BOOK SELECT daily pipeline (collect, verify, choose)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/book-select
+EnvironmentFile=-/etc/book-select.env
+ExecStart=/usr/bin/python3 -m pipeline.run_daily --config config/feeds.json --data data
+# 失敗（収集元が1つも取れない等）のときだけ通知する
+ExecStopPost=/bin/sh -c '[ "$SERVICE_RESULT" = "success" ] || /opt/book-select/deploy/notify.sh "BOOK SELECT: 定期処理が失敗しました（$SERVICE_RESULT）"'

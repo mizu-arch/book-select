@@ -1,0 +1,87 @@
+"""毎日の実行: 集める→確かめる→選ぶ。試運転では候補の記録だけ行い、公開はしない。
+
+使い方: python -m pipeline.run_daily --config config/feeds.json --data data [--today YYYY-MM-DD]
+"""
+from __future__ import annotations
+import argparse
+from datetime import datetime
+import json
+import sys
+from dataclasses import asdict
+from datetime import date
+from pathlib import Path
+
+from . import openbd
+from .bookmeter import collect_bookmeter
+from .choose import choose
+from .collect import BOOK_HINTS, MEDIA_KEYWORDS, collect
+from .render import render_site
+from .resolve import ndl_resolver, resolve_candidates
+from .verify import verify
+
+
+def run(feeds: dict[str, str], data_dir: Path, today: date, fetch=openbd.default_fetch,
+        extra: list | None = None, resolver=None, stamp: str = "") -> dict:
+    extra = extra or []
+    candidates = collect(feeds, today, MEDIA_KEYWORDS, BOOK_HINTS) + extra
+    if resolver:
+        candidates = resolve_candidates(candidates, resolver)
+    isbns = {c.isbn for c in candidates if c.isbn}
+    books = openbd.lookup(isbns, fetch) if isbns else {}
+    verified = [verify(c, books, today) for c in candidates]
+    pub_file = data_dir / "published.json"
+    published = set(json.loads(pub_file.read_text())) if pub_file.exists() else set()
+    picks = choose(verified, published, today)
+
+    out = data_dir / today.isoformat()
+    out.mkdir(parents=True, exist_ok=True)
+    suffix = f"-{stamp}" if stamp else ""   # 1日に何度も動かすので、実行ごとに別名で残す
+    (out / f"candidates{suffix}.json").write_text(
+        json.dumps([asdict(c) for c in candidates], ensure_ascii=False, indent=1))
+    (out / f"verified{suffix}.json").write_text(json.dumps(
+        [{"isbn": v.book.isbn if v.book else None, "ok": v.ok, "reason": v.reason,
+          "source_url": v.candidate.source_url} for v in verified], ensure_ascii=False, indent=1))
+    (out / f"picks{suffix}.json").write_text(json.dumps(picks, ensure_ascii=False, indent=1))
+
+    summary = {"date": today.isoformat(), "stamp": stamp, "candidates": len(candidates),
+               "verified_ok": sum(v.ok for v in verified), "picked": len(picks),
+               "feeds": len(feeds) + (1 if extra else 0)}
+    with (data_dir / "log.jsonl").open("a") as f:
+        f.write(json.dumps(summary, ensure_ascii=False) + "\n")
+    return summary
+
+
+def load_feeds(config: Path, fetch=openbd.default_fetch) -> dict[str, str]:
+    feeds: dict[str, str] = {}
+    for f in json.loads(config.read_text()).get("feeds", []):
+        try:
+            feeds[f["name"]] = fetch(f["url"])
+        except Exception as e:  # 1つの収集元が落ちても続ける
+            print(f"収集元の取得に失敗: {f.get('name')}: {e}", file=sys.stderr)
+    return feeds
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", type=Path, default=Path("config/feeds.json"))
+    ap.add_argument("--data", type=Path, default=Path("data"))
+    ap.add_argument("--site", type=Path, default=None, help="指定すると公開用ページを書き出す（試運転では指定しない）")
+    ap.add_argument("--site-config", type=Path, default=Path("config/site.json"))
+    ap.add_argument("--today", type=date.fromisoformat, default=date.today())
+    a = ap.parse_args()
+    extra = collect_bookmeter(openbd.default_fetch, a.today)
+    s = run(load_feeds(a.config), a.data, a.today, extra=extra,
+          resolver=ndl_resolver(openbd.default_fetch),
+          stamp=datetime.now().strftime("%H%M"))
+    if a.site:
+        picks_file = a.data / a.today.isoformat() / f"picks-{s['stamp']}.json"
+        aff_id = json.loads(a.site_config.read_text()).get("rakuten_affiliate_id", "") if a.site_config.exists() else ""
+        a.site.mkdir(parents=True, exist_ok=True)
+        (a.site / "index.html").write_text(
+            render_site(json.loads(picks_file.read_text()), a.today, aff_id))
+    print(json.dumps(s, ensure_ascii=False))
+    return 0 if s["feeds"] else 1   # 収集元が1つも取れなければ異常（通知の対象）
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

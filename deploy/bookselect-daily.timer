@@ -1,0 +1,11 @@
+[Unit]
+Description=Run BOOK SELECT daily pipeline
+
+[Timer]
+# VPSでは時間の制限なし。PR TIMESの新着一覧は直近約200件なので、1時間ごとに見る。
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

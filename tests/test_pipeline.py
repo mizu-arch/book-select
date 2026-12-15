@@ -1,0 +1,298 @@
+import json
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+from pipeline import openbd
+from pipeline.choose import choose
+from pipeline.collect import collect, extract_isbns, extract_titles, isbn13_valid
+from pipeline.models import BookInfo, Candidate
+from pipeline.run_daily import run
+from pipeline.verify import title_matches, verify
+
+TODAY = date(2026, 12, 14)
+GOOD_ISBN = "9784101010014"   # 吾輩は猫である（チェックサム正）
+
+RSS = """<?xml version="1.0"?><rss version="2.0"><channel>
+<item><title>朝番組で紹介 『吾輩は猫である』</title><link>https://example.com/a</link>
+<description>ISBN 978-4-10-101001-4 が話題</description><pubDate>Sun, 13 Dec 2026 08:00:00 +0900</pubDate></item>
+<item><title>書名なしの記事</title><link>https://example.com/b</link><description>本の話ではない</description></item>
+</channel></rss>"""
+
+OPENBD = [{"summary": {"isbn": GOOD_ISBN, "title": "吾輩は猫である", "publisher": "新潮社",
+                       "author": "夏目 漱石", "pubdate": "200306", "cover": ""},
+           "onix": {"CollateralDetail": {}}}]
+
+
+def fake_fetch(url):
+    return json.dumps(OPENBD)
+
+
+class CollectTests(unittest.TestCase):
+    def test_isbn_checksum(self):
+        self.assertTrue(isbn13_valid(GOOD_ISBN))
+        self.assertFalse(isbn13_valid("9784101010015"))
+        self.assertFalse(isbn13_valid("123"))
+
+    def test_extract_isbn_with_hyphens_and_rejects_bad_checksum(self):
+        self.assertEqual(extract_isbns("ISBN 978-4-10-101001-4 と 978-4-10-101001-5"), [GOOD_ISBN])
+
+    def test_extract_titles(self):
+        self.assertEqual(extract_titles("『A』と『 B 』と「C」"), ["A", "B"])
+
+    def test_collect_survives_broken_feed(self):
+        cs = collect({"壊れ": "<rss><", "朝番組": RSS}, TODAY)
+        self.assertTrue(any(c.isbn == GOOD_ISBN and c.mentioned_on == "2026-12-13" for c in cs))
+        self.assertTrue(any(c.title == "吾輩は猫である" for c in cs))
+
+
+class OpenBDTests(unittest.TestCase):
+    def test_lookup_skips_unregistered(self):
+        def fetch(url):
+            return json.dumps([OPENBD[0], None])
+        got = openbd.lookup([GOOD_ISBN, "9784000000000"], fetch)
+        self.assertEqual(list(got), [GOOD_ISBN])
+        self.assertEqual(got[GOOD_ISBN].cover, "")
+
+    def test_description_taken_from_text_content(self):
+        rec = {"summary": OPENBD[0]["summary"],
+               "onix": {"CollateralDetail": {"TextContent": [{"TextType": "03", "Text": "あらすじ"}]}}}
+        self.assertEqual(openbd.parse_record(rec).description, "あらすじ")
+        self.assertIsNone(openbd.parse_record(None))
+
+
+class VerifyTests(unittest.TestCase):
+    books = {GOOD_ISBN: BookInfo(GOOD_ISBN, "吾輩は猫である", "夏目 漱石", "新潮社", "200306", "", "")}
+
+    def cand(self, **kw):
+        base = dict(title="", isbn=GOOD_ISBN, source="朝番組", source_url="https://example.com/a",
+                    mentioned_on="2026-12-13")
+        base.update(kw)
+        return Candidate(**base)
+
+    def test_ok_has_evidence(self):
+        v = verify(self.cand(), self.books, TODAY)
+        self.assertTrue(v.ok)
+        self.assertEqual(len(v.evidence), 2)
+
+    def test_rejections(self):
+        cases = [
+            (self.cand(isbn=None), "ISBN"),
+            (self.cand(isbn="9784000000000"), "見つからない"),
+            (self.cand(source_url=""), "出典URL"),
+            (self.cand(mentioned_on="2026-11-01"), "古い"),
+            (self.cand(mentioned_on="2026-12-20"), "未来"),
+            (self.cand(mentioned_on="不明"), "言及日"),
+            (self.cand(title="まったく別の本"), "合わない"),
+        ]
+        for c, word in cases:
+            v = verify(c, self.books, TODAY)
+            self.assertFalse(v.ok, word)
+            self.assertIn(word, v.reason)
+
+    def test_resolver_used_for_title_only(self):
+        v = verify(self.cand(isbn=None, title="吾輩は猫である"), self.books, TODAY,
+                   resolver=lambda t: GOOD_ISBN)
+        self.assertTrue(v.ok)
+
+    def test_title_match_ignores_punctuation_and_width(self):
+        self.assertTrue(title_matches("吾輩は猫である（新潮文庫）", "吾輩は猫である"))
+        self.assertFalse(title_matches("", "吾輩は猫である"))
+
+
+class ChooseTests(unittest.TestCase):
+    def test_ranking_dedupe_and_published(self):
+        books = VerifyTests.books
+        vs = [verify(Candidate("", GOOD_ISBN, s, u, "2026-12-13"), books, TODAY)
+              for s, u in [("朝番組", "https://e.com/1"), ("新聞", "https://e.com/2")]]
+        picks = choose(vs, set(), TODAY)
+        self.assertEqual(len(picks), 1)
+        self.assertEqual(picks[0]["rank"], 1)
+        self.assertEqual(picks[0]["media"], ["新聞", "朝番組"])
+        self.assertEqual(choose(vs, {GOOD_ISBN}, TODAY), [])
+
+
+class UnpublishableTests(unittest.TestCase):
+    def _pick(self, title, pubdate):
+        book = BookInfo(GOOD_ISBN, title, "著者", "出版社", pubdate, "", "")
+        c = Candidate("", GOOD_ISBN, "読書メーターで話題", "https://e.com/1", "2026-12-13")
+        return choose([verify(c, {GOOD_ISBN: book}, TODAY)], set(), TODAY)
+
+    def test_provisional_title_is_excluded(self):
+        self.assertEqual(self._pick("「弱さ」を競いたがる人たち（仮）", "202601"), [])
+
+    def test_future_pubdate_is_excluded(self):
+        self.assertEqual(self._pick("未来の本", "20261220"), [])
+        self.assertEqual(self._pick("未来の本", "202701"), [])
+
+    def test_published_book_is_kept(self):
+        self.assertEqual(len(self._pick("吾輩は猫である", "200306")), 1)
+        self.assertEqual(len(self._pick("今月の本", "202612")), 1)
+        self.assertEqual(len(self._pick("日付なしの本", "")), 1)
+
+
+class RunTests(unittest.TestCase):
+    def test_end_to_end_with_fixtures(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = run({"朝番組": RSS}, Path(d), TODAY, fetch=fake_fetch)
+            self.assertEqual(s["picked"], 1)
+            picks = json.loads((Path(d) / "2026-12-14" / "picks.json").read_text())
+            self.assertEqual(picks[0]["isbn"], GOOD_ISBN)
+            self.assertTrue(picks[0]["evidence"])
+            self.assertEqual(len((Path(d) / "log.jsonl").read_text().splitlines()), 1)
+
+    def test_empty_feeds_is_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = run({}, Path(d), TODAY, fetch=fake_fetch)
+            self.assertEqual((s["candidates"], s["picked"], s["feeds"]), (0, 0, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class BookmeterTests(unittest.TestCase):
+    def test_isbn10_to_13(self):
+        from pipeline.bookmeter import isbn10_to_13
+        self.assertEqual(isbn10_to_13("4101010013"), "9784101010014")
+        self.assertIsNone(isbn10_to_13("4101010014"))      # チェック桁が違う
+        self.assertIsNone(isbn10_to_13("B0CXYZ1234"))      # ASIN（本ではない）
+
+    def test_parse_ranking_dedup_and_series_suffix(self):
+        from pipeline.bookmeter import parse_ranking
+        page = ('<a href="/books/1"><span>カフネ</span></a><a href="/books/1">カフネ</a>'
+                '<a href="/books/2">語学の天才まで1億光年 (集英社文庫)</a><a href="/books/3"></a>')
+        self.assertEqual(parse_ranking(page),
+                         [("/books/1", "カフネ"), ("/books/2", "語学の天才まで1億光年")])
+
+    def test_parse_book_page(self):
+        from pipeline.bookmeter import parse_book_page
+        self.assertEqual(parse_book_page('<a href="https://www.amazon.co.jp/dp/4101010013?tag=x">'),
+                         "9784101010014")
+        self.assertIsNone(parse_book_page('<a href="https://www.amazon.co.jp/dp/B0CXYZ1234">'))
+        self.assertIsNone(parse_book_page("リンクなし"))
+
+    def test_collect_bookmeter_skips_failures_and_waits(self):
+        from pipeline.bookmeter import collect_bookmeter
+        pages = {"https://bookmeter.com/": '<a href="/books/1">吾輩は猫である</a><a href="/books/2">壊れた本</a>',
+                 "https://bookmeter.com/books/1": '<a href="https://www.amazon.co.jp/dp/4101010013">'}
+        def fetch(url):
+            if url not in pages:
+                raise OSError("fail")
+            return pages[url]
+        waits = []
+        got = collect_bookmeter(fetch, TODAY, sleep=waits.append)
+        self.assertEqual([(c.isbn, c.title, c.mentioned_on) for c in got],
+                         [(GOOD_ISBN, "吾輩は猫である", "2026-12-14")])
+        self.assertEqual(len(waits), 2)
+
+    def test_bookmeter_candidate_goes_through_pipeline(self):
+        from pipeline.bookmeter import SOURCE
+        cand = Candidate("吾輩は猫である", GOOD_ISBN, SOURCE, "https://bookmeter.com/books/1", "2026-12-14")
+        with tempfile.TemporaryDirectory() as d:
+            s = run({}, Path(d), TODAY, fetch=fake_fetch, extra=[cand])
+        self.assertEqual((s["verified_ok"], s["picked"], s["feeds"]), (1, 1, 1))
+
+
+class TrendingOnlyTests(unittest.TestCase):
+    def test_popular_section_is_ignored(self):
+        from pipeline.bookmeter import collect_bookmeter
+        top = ('人気の本<a href="/books/9">古い人気本</a>'
+               '話題の本<a href="/books/1">吾輩は猫である</a>')
+        pages = {"https://bookmeter.com/": top,
+                 "https://bookmeter.com/books/1": '<a href="https://www.amazon.co.jp/dp/4101010013">'}
+        got = collect_bookmeter(lambda u: pages[u], TODAY, sleep=lambda s: None)
+        self.assertEqual([c.title for c in got], ["吾輩は猫である"])
+
+
+NDL = """<?xml version="1.0"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"
+ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><channel>
+<item><title>吾輩は猫である</title><dc:identifier xsi:type="dcndl:ISBN">978-4-10-101001-4</dc:identifier></item>
+<item><title>別の本</title><dc:identifier xsi:type="dcndl:ISBN">4-10-101001-3</dc:identifier></item>
+<item><title>吾輩は猫である 愛蔵版</title></item>
+</channel></rss>"""
+
+
+class ResolveTests(unittest.TestCase):
+    def test_parse_opensearch(self):
+        from pipeline.resolve import parse_opensearch
+        self.assertEqual(parse_opensearch(NDL),
+                         [("吾輩は猫である", GOOD_ISBN), ("別の本", GOOD_ISBN)])
+
+    def test_resolver_unique_match_only(self):
+        from pipeline.resolve import ndl_resolver
+        r = ndl_resolver(lambda u: NDL, sleep=lambda s: None)
+        self.assertEqual(r("吾輩は猫である"), GOOD_ISBN)
+        self.assertIsNone(r("存在しない題名の本"))
+
+    def test_resolver_ambiguous_or_error_gives_none(self):
+        from pipeline.resolve import ndl_resolver
+        two = NDL.replace("別の本", "吾輩は猫である").replace("4-10-101001-3", "978-4-00-000000-0")
+        self.assertIsNone(ndl_resolver(lambda u: two, sleep=lambda s: None)("吾輩は猫である"))
+        def boom(u): raise OSError("x")
+        self.assertIsNone(ndl_resolver(boom, sleep=lambda s: None)("吾輩は猫である"))
+
+    def test_keyword_filter_and_resolve_in_run(self):
+        feeds = {"出版社": """<rss version="2.0"><channel>
+<item><title>テレビで紹介『吾輩は猫である』重版決定</title><link>https://e.com/1</link><pubDate>Sun, 13 Dec 2026 08:00:00 +0900</pubDate></item>
+<item><title>新刊『関係ない本』発売</title><link>https://e.com/2</link><pubDate>Sun, 13 Dec 2026 08:00:00 +0900</pubDate></item>
+</channel></rss>"""}
+        from pipeline.resolve import ndl_resolver
+        with tempfile.TemporaryDirectory() as d:
+            s = run(feeds, Path(d), TODAY, fetch=fake_fetch,
+                    resolver=ndl_resolver(lambda u: NDL, sleep=lambda s: None))
+        self.assertEqual((s["candidates"], s["verified_ok"], s["picked"]), (1, 1, 1))
+
+
+RDF = """<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns="http://purl.org/rss/1.0/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+ xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel rdf:about="https://prtimes.jp/"><title>PR TIMES</title></channel>
+<item rdf:about="https://prtimes.jp/main/html/rd/p/1.html"><title>テレビで紹介『吾輩は猫である』書籍が重版決定</title>
+<link>https://prtimes.jp/main/html/rd/p/1.html</link><description>文庫版</description><dc:date>2026-12-13T08:00:00+09:00</dc:date></item>
+<item rdf:about="https://prtimes.jp/main/html/rd/p/2.html"><title>テレビで紹介『人気の調味料』が話題</title>
+<link>https://prtimes.jp/main/html/rd/p/2.html</link><description>食品</description><dc:date>2026-12-13T08:00:00+09:00</dc:date></item>
+</rdf:RDF>"""
+
+
+class PrTimesFeedTests(unittest.TestCase):
+    def test_rdf_feed_book_hint_filter_and_date(self):
+        from pipeline.collect import BOOK_HINTS, MEDIA_KEYWORDS
+        got = collect({"PR TIMES": RDF}, TODAY, MEDIA_KEYWORDS, BOOK_HINTS)
+        self.assertEqual([(c.title, c.mentioned_on) for c in got],
+                         [("吾輩は猫である", "2026-12-13")])
+
+
+class StampTests(unittest.TestCase):
+    def test_two_runs_same_day_keep_separate_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            run({}, Path(d), TODAY, fetch=fake_fetch, stamp="0900")
+            run({}, Path(d), TODAY, fetch=fake_fetch, stamp="1000")
+            names = sorted(p.name for p in (Path(d) / "2026-12-14").iterdir())
+        self.assertIn("candidates-0900.json", names)
+        self.assertIn("picks-1000.json", names)
+
+
+class RenderTests(unittest.TestCase):
+    PICK = {"rank": 1, "isbn": GOOD_ISBN, "title": "吾輩は<猫>である", "author": "夏目 漱石",
+            "publisher": "新潮社", "cover": "javascript:alert(1)", "description": "",
+            "evidence": ["PR TIMESで言及（2026-12-13）: https://prtimes.jp/x?a=1&b=2",
+                         "書誌データで確認: 吾輩は猫である / 新潮社"]}
+
+    def test_escapes_and_blocks_unsafe_cover(self):
+        from pipeline.render import render_site
+        out = render_site([self.PICK], TODAY)
+        self.assertIn("吾輩は&lt;猫&gt;である", out)
+        self.assertNotIn("javascript:", out)
+        self.assertIn('href="https://prtimes.jp/x?a=1&amp;b=2"', out)
+        self.assertIn("アフィリエイト広告", out)
+
+    def test_rakuten_link_with_and_without_affiliate_id(self):
+        from pipeline.render import rakuten_link
+        self.assertTrue(rakuten_link(GOOD_ISBN).startswith("https://books.rakuten.co.jp/search?sitem="))
+        self.assertIn("hb.afl.rakuten.co.jp/hgc/abc123/?pc=", rakuten_link(GOOD_ISBN, "abc123"))
+
+    def test_empty_picks_still_renders(self):
+        from pipeline.render import render_site
+        self.assertIn("本日の掲載はありません", render_site([], TODAY))
