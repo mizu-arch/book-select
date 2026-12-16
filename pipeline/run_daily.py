@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime
 import json
+import subprocess
 import sys
 from dataclasses import asdict
 from datetime import date
@@ -51,14 +52,27 @@ def run(feeds: dict[str, str], data_dir: Path, today: date, fetch=openbd.default
     return summary
 
 
-def load_feeds(config: Path, fetch=openbd.default_fetch) -> dict[str, str]:
+def load_feeds(config: Path, fetch=openbd.default_fetch, failures: list | None = None) -> dict[str, str]:
     feeds: dict[str, str] = {}
     for f in json.loads(config.read_text()).get("feeds", []):
         try:
             feeds[f["name"]] = fetch(f["url"])
         except Exception as e:  # 1つの収集元が落ちても続ける
             print(f"収集元の取得に失敗: {f.get('name')}: {e}", file=sys.stderr)
+            if failures is not None:
+                failures.append(f.get("name", "?"))
     return feeds
+
+
+def new_failures(names: list[str], state_file: Path, today: date) -> list[str]:
+    """同じ収集元の失敗は1日1回だけ知らせる。今日まだ知らせていない名前を返し、記録する。"""
+    state = json.loads(state_file.read_text()) if state_file.exists() else {}
+    fresh = [n for n in names if state.get(n) != today.isoformat()]
+    for n in fresh:
+        state[n] = today.isoformat()
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    state_file.write_text(json.dumps(state, ensure_ascii=False))
+    return fresh
 
 
 def main() -> int:
@@ -70,7 +84,8 @@ def main() -> int:
     ap.add_argument("--today", type=date.fromisoformat, default=date.today())
     a = ap.parse_args()
     extra = collect_bookmeter(openbd.default_fetch, a.today)
-    s = run(load_feeds(a.config), a.data, a.today, extra=extra,
+    failures: list[str] = []
+    s = run(load_feeds(a.config, failures=failures), a.data, a.today, extra=extra,
           resolver=ndl_resolver(openbd.default_fetch),
           stamp=datetime.now().strftime("%H%M"))
     if a.site:
@@ -79,6 +94,12 @@ def main() -> int:
         a.site.mkdir(parents=True, exist_ok=True)
         (a.site / "index.html").write_text(
             render_site(json.loads(picks_file.read_text()), a.today, aff_id))
+    s["feed_failures"] = failures
+    fresh = new_failures(failures, a.data / "feed_alert.json", a.today)
+    if fresh:
+        notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
+        subprocess.run(["sh", str(notify), "BOOK SELECT: 取得できなかった情報源があります（" + "、".join(fresh) + "）。URLを見直します"],
+                       check=False, timeout=60)
     print(json.dumps(s, ensure_ascii=False))
     return 0 if s["feeds"] else 1   # 収集元が1つも取れなければ異常（通知の対象）
 

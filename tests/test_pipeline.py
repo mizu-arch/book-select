@@ -303,3 +303,14 @@ class RenderTests(unittest.TestCase):
     def test_empty_picks_still_renders(self):
         from pipeline.render import render_site
         self.assertIn("本日の掲載はありません", render_site([], TODAY))
+
+
+class FeedFailureAlertTests(unittest.TestCase):
+    def test_failure_is_reported_once_per_day(self):
+        import tempfile
+        from pathlib import Path
+        from pipeline.run_daily import new_failures
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "alert.json"
+            self.assertEqual(new_failures(["A", "B"], f, TODAY), ["A", "B"])
+            self.assertEqual(new_failures(["A", "C"], f, TODAY), ["C"])

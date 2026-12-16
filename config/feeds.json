@@ -1,3 +1,20 @@
-{"feeds": [
-  {"name": "PR TIMES", "url": "https://prtimes.jp/index.rdf"}
-]}
+{
+ "feeds": [
+  {
+   "name": "PR TIMES",
+   "url": "https://prtimes.jp/index.rdf"
+  },
+  {
+   "name": "毎日新聞（速報）",
+   "url": "https://mainichi.jp/rss/etc/mainichi-flash.rss"
+  },
+  {
+   "name": "朝日新聞デジタル（主要）",
+   "url": "https://www.asahi.com/rss/asahi/newsheadlines.rdf"
+  },
+  {
+   "name": "NHKニュース（主要）",
+   "url": "https://www3.nhk.or.jp/rss/news/cat0.xml"
+  }
+ ]
+}
