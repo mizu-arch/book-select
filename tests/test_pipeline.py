@@ -314,3 +314,21 @@ class FeedFailureAlertTests(unittest.TestCase):
             f = Path(d) / "alert.json"
             self.assertEqual(new_failures(["A", "B"], f, TODAY), ["A", "B"])
             self.assertEqual(new_failures(["A", "C"], f, TODAY), ["C"])
+
+
+class DailyReportTests(unittest.TestCase):
+    def test_text_lists_titles(self):
+        from pipeline.run_daily import daily_report_text
+        out = daily_report_text([{"title": "本A", "author": "著者A"}, {"title": "本B"}], TODAY)
+        self.assertIn("1. 本A（著者A）", out)
+        self.assertIn("2. 本B", out)
+
+    def test_sent_once_per_day_after_morning(self):
+        import tempfile
+        from pathlib import Path
+        from pipeline.run_daily import should_send_report
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "r.txt"
+            self.assertFalse(should_send_report(f, TODAY, 7))
+            self.assertTrue(should_send_report(f, TODAY, 8))
+            self.assertFalse(should_send_report(f, TODAY, 9))

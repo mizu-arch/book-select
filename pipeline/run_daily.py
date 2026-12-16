@@ -11,6 +11,7 @@ import sys
 from dataclasses import asdict
 from datetime import date
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from . import openbd
 from .bookmeter import collect_bookmeter
@@ -64,6 +65,26 @@ def load_feeds(config: Path, fetch=openbd.default_fetch, failures: list | None =
     return feeds
 
 
+def daily_report_text(picks: list[dict], today: date) -> str:
+    lines = [f"BOOK SELECT {today.isoformat()} の掲載 {len(picks)}冊", "https://bookselect.jp"]
+    for i, b in enumerate(picks, 1):
+        who = f"（{b['author']}）" if b.get("author") else ""
+        lines.append(f"{i}. {b['title']}{who}")
+    return "\n".join(lines)
+
+
+def should_send_report(state_file: Path, today: date, hour: int, at_hour: int = 8) -> bool:
+    """朝の指定時刻を過ぎていて、今日まだ送っていなければ True。送ったことを記録する。"""
+    if hour < at_hour:
+        return False
+    sent = state_file.read_text().strip() if state_file.exists() else ""
+    if sent == today.isoformat():
+        return False
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    state_file.write_text(today.isoformat())
+    return True
+
+
 def new_failures(names: list[str], state_file: Path, today: date) -> list[str]:
     """同じ収集元の失敗は1日1回だけ知らせる。今日まだ知らせていない名前を返し、記録する。"""
     state = json.loads(state_file.read_text()) if state_file.exists() else {}
@@ -100,6 +121,12 @@ def main() -> int:
         notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
         subprocess.run(["sh", str(notify), "BOOK SELECT: 取得できなかった情報源があります（" + "、".join(fresh) + "）。URLを見直します"],
                        check=False, timeout=60)
+    picks_path = a.data / a.today.isoformat() / f"picks-{s['stamp']}.json"
+    if picks_path.exists() and should_send_report(a.data / "report_sent.txt", a.today,
+                                                  datetime.now(ZoneInfo("Asia/Tokyo")).hour):
+        text = daily_report_text(json.loads(picks_path.read_text()), a.today).replace('"', "'")
+        notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
+        subprocess.run(["sh", str(notify), text], check=False, timeout=60)
     print(json.dumps(s, ensure_ascii=False))
     return 0 if s["feeds"] else 1   # 収集元が1つも取れなければ異常（通知の対象）
 
