@@ -53,16 +53,22 @@ def _evidence_li(line: str) -> str:
     return f"<li>{html.escape(line)}</li>"
 
 
+CF_JS = ("function cf(i){var f=i.dataset.fb;if(f){i.dataset.fb='';i.src=f;}"
+         "else{var d=document.createElement('div');d.className='cover ph';d.textContent=i.dataset.ph;i.replaceWith(d)}}")
+
+
 def _card(b: dict, affiliate_id: str) -> str:
     t = html.escape(b["title"])
     cover = _safe_url(b.get("cover", ""))
     isbn = "".join(c for c in b.get("isbn", "") if c.isdigit())
+    fb = ""
     if not cover and isbn:
-        # 書影が無いときは国立国会図書館のサムネイルを試す（無ければ頭文字の表示に差し替わる）
-        cover = f"https://ndlsearch.ndl.go.jp/thumbnail/{isbn}.jpg"
+        # 書影が無いときは Google Books → 国立国会図書館 の順に試し、どちらも無ければ頭文字の表示にする
+        cover = f"https://books.google.com/books/content?vid=ISBN{isbn}&printsec=frontcover&img=1&zoom=1"
+        fb = f"https://ndlsearch.ndl.go.jp/thumbnail/{isbn}.jpg"
     ph = html.escape(b["title"][:1])
-    img = (f'<img class="cover" src="{html.escape(cover)}" alt="{t}の表紙" loading="lazy" data-ph="{ph}" '
-           f'onerror="var d=document.createElement(\'div\');d.className=\'cover ph\';d.textContent=this.dataset.ph;this.replaceWith(d)">'
+    img = (f'<img class="cover" src="{html.escape(cover)}" alt="{t}の表紙" loading="lazy" data-ph="{ph}" data-fb="{html.escape(fb)}" '
+           f'onerror="cf(this)" onload="if(this.naturalWidth<60)cf(this)">'
            if cover else f'<div class="cover ph" role="img" aria-label="{t}">{ph}</div>')
     desc = f'<p>{html.escape(b["description"][:140])}</p>' if b.get("description") else ""
     why = "".join(_evidence_li(e) for e in b.get("evidence", []))
@@ -81,7 +87,8 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
 <title>BOOK SELECT｜今、話題の本</title>
 <meta name="description" content="テレビ・新聞・出版社の発表などで取り上げられた本を、根拠つきで紹介します。">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
-<style>{CSS}</style></head><body>
+<style>{CSS}</style>
+<script>{CF_JS}</script></head><body>
 <header class="hd"><div class="hd-in"><div class="logo">BOOK SELECT<small>話題の本を、根拠とともに</small></div></div></header>
 <main><h1 class="page-t"><small>TREND</small>今、話題の本</h1>
 <p class="lead">メディアで取り上げられた本を、出典を確かめてから載せています。更新: {today.isoformat()}</p>
