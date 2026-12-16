@@ -293,6 +293,13 @@ class RenderTests(unittest.TestCase):
         self.assertTrue(rakuten_link(GOOD_ISBN).startswith("https://books.rakuten.co.jp/search?sitem="))
         self.assertIn("hb.afl.rakuten.co.jp/hgc/abc123/?pc=", rakuten_link(GOOD_ISBN, "abc123"))
 
+    def test_missing_cover_falls_back_to_ndl_thumbnail(self):
+        from pipeline.render import render_site
+        pick = dict(self.PICK, cover="")
+        out = render_site([pick], TODAY)
+        self.assertIn("ndlsearch.ndl.go.jp/thumbnail/", out)
+        self.assertIn("onerror=", out)
+
     def test_empty_picks_still_renders(self):
         from pipeline.render import render_site
         self.assertIn("本日の掲載はありません", render_site([], TODAY))

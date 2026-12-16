@@ -56,8 +56,14 @@ def _evidence_li(line: str) -> str:
 def _card(b: dict, affiliate_id: str) -> str:
     t = html.escape(b["title"])
     cover = _safe_url(b.get("cover", ""))
-    img = (f'<img class="cover" src="{html.escape(cover)}" alt="{t}の表紙" loading="lazy">' if cover
-           else f'<div class="cover ph" role="img" aria-label="{t}">{html.escape(b["title"][:1])}</div>')
+    isbn = "".join(c for c in b.get("isbn", "") if c.isdigit())
+    if not cover and isbn:
+        # 書影が無いときは国立国会図書館のサムネイルを試す（無ければ頭文字の表示に差し替わる）
+        cover = f"https://ndlsearch.ndl.go.jp/thumbnail/{isbn}.jpg"
+    ph = html.escape(b["title"][:1])
+    img = (f'<img class="cover" src="{html.escape(cover)}" alt="{t}の表紙" loading="lazy" data-ph="{ph}" '
+           f'onerror="var d=document.createElement(\'div\');d.className=\'cover ph\';d.textContent=this.dataset.ph;this.replaceWith(d)">'
+           if cover else f'<div class="cover ph" role="img" aria-label="{t}">{ph}</div>')
     desc = f'<p>{html.escape(b["description"][:140])}</p>' if b.get("description") else ""
     why = "".join(_evidence_li(e) for e in b.get("evidence", []))
     sub = " / ".join(x for x in (b.get("author", ""), b.get("publisher", "")) if x)
