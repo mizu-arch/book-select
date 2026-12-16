@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime
 import json
+import os
 import subprocess
 import sys
 from dataclasses import asdict
@@ -18,6 +19,7 @@ from .bookmeter import collect_bookmeter
 from .choose import choose
 from .collect import BOOK_HINTS, MEDIA_KEYWORDS, collect
 from .render import render_site
+from . import social
 from .resolve import ndl_resolver, resolve_candidates
 from .verify import verify
 
@@ -127,6 +129,13 @@ def main() -> int:
         text = daily_report_text(json.loads(picks_path.read_text()), a.today).replace('"', "'")
         notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
         subprocess.run(["sh", str(notify), text], check=False, timeout=60)
+    if picks_path.exists():
+        now = datetime.now(ZoneInfo("Asia/Tokyo"))
+        if social.should_post(a.data / "social_posted.txt", a.today, now.hour):
+            msg = social.run_social(json.loads(picks_path.read_text()), a.today, dict(os.environ))
+            if msg:
+                notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
+                subprocess.run(["sh", str(notify), msg.replace('"', "'")], check=False, timeout=60)
     print(json.dumps(s, ensure_ascii=False))
     return 0 if s["feeds"] else 1   # 収集元が1つも取れなければ異常（通知の対象）
 

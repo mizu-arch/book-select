@@ -332,3 +332,37 @@ class DailyReportTests(unittest.TestCase):
             self.assertFalse(should_send_report(f, TODAY, 7))
             self.assertTrue(should_send_report(f, TODAY, 8))
             self.assertFalse(should_send_report(f, TODAY, 9))
+
+
+class SocialTests(unittest.TestCase):
+    def test_post_text_short_and_has_url(self):
+        from pipeline import social
+        from datetime import date
+        picks = [{"title": "あ" * 200, "author": "著者"}, {"title": "b"}]
+        t = social.post_text(picks, date(2026, 12, 17))
+        self.assertLessEqual(len(t), 120)
+        self.assertIn("https://bookselect.jp", t)
+        self.assertEqual(social.post_text([], date(2026, 12, 17)), "")
+
+    def test_publish_unset_and_ok(self):
+        from pipeline import social
+        self.assertEqual(social.publish("x", {}), {"X": "未設定", "Threads": "未設定"})
+        calls = []
+        env = {"THREADS_USER_ID": "1", "THREADS_ACCESS_TOKEN": "t"}
+        r = social.publish("x", env, http=lambda req: calls.append(req.full_url) or {"id": "9"})
+        self.assertEqual(r["Threads"], "ok")
+        self.assertEqual(len(calls), 2)
+
+    def test_x_header_and_once_a_day(self):
+        from pipeline import social
+        from datetime import date
+        from pathlib import Path
+        import tempfile
+        env = {"X_API_KEY": "k", "X_API_SECRET": "s", "X_ACCESS_TOKEN": "t", "X_ACCESS_SECRET": "u"}
+        h = social.x_auth_header("POST", "https://api.x.com/2/tweets", env, "n", "1")
+        self.assertIn("oauth_signature=", h)
+        f = Path(tempfile.mkdtemp()) / "s.txt"
+        d = date(2026, 12, 17)
+        self.assertFalse(social.should_post(f, d, 8))
+        self.assertTrue(social.should_post(f, d, 9))
+        self.assertFalse(social.should_post(f, d, 10))
