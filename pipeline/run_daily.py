@@ -19,7 +19,7 @@ from .bookmeter import collect_bookmeter
 from .choose import choose
 from .collect import BOOK_HINTS, MEDIA_KEYWORDS, collect
 from .render import go_page, render_site, robots_txt, sitemap_xml
-from . import access_report, dashboard, social
+from . import access_report, dashboard, sns_stats, social
 from .resolve import ndl_resolver, resolve_candidates
 from .verify import verify
 
@@ -154,6 +154,13 @@ def main() -> int:
             subprocess.run(["sh", str(notify), text], check=False, timeout=60)
         except Exception as e:   # 報告の失敗で本体の処理を止めない
             print("access report failed:", e)
+    if now_jst.hour >= 8:
+        err = sns_stats.update(a.data, dict(os.environ), a.today)
+        alert = a.data / "sns_stats_alert.txt"
+        if err and err != (alert.read_text() if alert.exists() else "") and "未設定" not in err:
+            alert.write_text(err)   # 同じ内容は繰り返し通知しない
+            notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
+            subprocess.run(["sh", str(notify), "BOOK SELECT: " + err.replace('"', "'")], check=False, timeout=60)
     if a.site and log_dir.exists():
         try:
             created = dashboard.build(log_dir, a.data, PRIVATE_DIR, now_jst.date(), now_jst.strftime("%m/%d %H:%M"))

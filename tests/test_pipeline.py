@@ -413,3 +413,23 @@ class DashboardTest(unittest.TestCase):
             self.assertIn("訪問者", page)
             self.assertIn("noindex", page)
             self.assertIn("まだ接続していません", page)
+
+
+class SnsStatsTest(unittest.TestCase):
+    def test_threads_views_saved(self):
+        import json, tempfile
+        from datetime import date
+        from pathlib import Path
+        from pipeline import sns_stats
+        calls = []
+        def fake(url):
+            calls.append(url)
+            return {"data": [{"name": "views", "total_value": {"value": 42}}]}
+        with tempfile.TemporaryDirectory() as t:
+            err = sns_stats.update(Path(t), {"THREADS_USER_ID": "1", "THREADS_ACCESS_TOKEN": "x"}, date(2026, 12, 17), fake)
+            self.assertEqual(err, "")
+            saved = json.loads((Path(t) / "sns_stats.json").read_text())
+            self.assertEqual(saved["Threads"]["2026-12-16"], 42)
+            self.assertEqual(len(calls), 2)
+            self.assertIn("未設定", sns_stats.update(Path(t), {}, date(2026, 12, 17), fake))
+        self.assertEqual(sns_stats.parse_views({"data": [{"name": "views", "values": [{"value": 3}, {"value": 4}]}]}), 7)
