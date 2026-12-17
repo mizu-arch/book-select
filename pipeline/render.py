@@ -108,7 +108,8 @@ def _sub(b: dict) -> str:
 
 
 def _shop(b: dict, affiliate_id: str, label: str = "楽天ブックスで見る") -> str:
-    link = html.escape(rakuten_link(b["isbn"], affiliate_id))
+    isbn = "".join(c for c in b["isbn"] if c.isdigit())
+    link = f"/go/{isbn}/" if isbn else html.escape(rakuten_link(b["isbn"], affiliate_id))
     return f'<a class="shop" href="{link}" rel="noopener sponsored nofollow">{label}</a>'
 
 
@@ -166,8 +167,17 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
 """
 
 
+def go_page(isbn: str, affiliate_id: str = "") -> str:
+    """楽天ブックスへ移る中継ページ。アクセス記録に残るので、本ごとのクリックを数えられる。"""
+    url = html.escape(rakuten_link(isbn, affiliate_id))
+    return ('<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow">'
+            f'<meta http-equiv="refresh" content="0;url={url}"><title>楽天ブックスへ移動します</title></head>'
+            f'<body><p><a href="{url}" rel="sponsored nofollow">楽天ブックスへ移動します</a></p>'
+            f'<script>location.replace("{url}")</script></body></html>')
+
+
 def robots_txt() -> str:
-    return "User-agent: *\nAllow: /\n\nSitemap: https://bookselect.jp/sitemap.xml\n"
+    return "User-agent: *\nAllow: /\nDisallow: /go/\n\nSitemap: https://bookselect.jp/sitemap.xml\n"
 
 
 def sitemap_xml(today: date) -> str:

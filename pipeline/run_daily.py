@@ -18,8 +18,8 @@ from . import openbd
 from .bookmeter import collect_bookmeter
 from .choose import choose
 from .collect import BOOK_HINTS, MEDIA_KEYWORDS, collect
-from .render import render_site, robots_txt, sitemap_xml
-from . import access_report, social
+from .render import go_page, render_site, robots_txt, sitemap_xml
+from . import access_report, dashboard, social
 from .resolve import ndl_resolver, resolve_candidates
 from .verify import verify
 
@@ -123,6 +123,11 @@ def main() -> int:
         hero = og.parent / "hero.jpg"
         if hero.exists():
             (a.site / "hero.jpg").write_bytes(hero.read_bytes())
+        for b in json.loads(picks_file.read_text()):
+            isbn = "".join(c for c in b.get("isbn", "") if c.isdigit())
+            if isbn:
+                (a.site / "go" / isbn).mkdir(parents=True, exist_ok=True)
+                (a.site / "go" / isbn / "index.html").write_text(go_page(isbn, aff_id))
         (a.site / "robots.txt").write_text(robots_txt())
         (a.site / "sitemap.xml").write_text(sitemap_xml(a.today))
     s["feed_failures"] = failures
@@ -146,6 +151,15 @@ def main() -> int:
             subprocess.run(["sh", str(notify), text], check=False, timeout=60)
         except Exception as e:   # 報告の失敗で本体の処理を止めない
             print("access report failed:", e)
+    if a.site and log_dir.exists():
+        try:
+            tok, created = dashboard.build(log_dir, a.data, a.site, now_jst.date(), now_jst.strftime("%m/%d %H:%M"))
+            if created:
+                notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
+                subprocess.run(["sh", str(notify), f"BOOK SELECT ダッシュボードができました（この住所を知っている人だけが見られます）: https://bookselect.jp/d/{tok}/"],
+                               check=False, timeout=60)
+        except Exception as e:
+            print("dashboard failed:", e)
     if picks_path.exists():
         now = datetime.now(ZoneInfo("Asia/Tokyo"))
         if social.should_post(a.data / "social_posted.txt", a.today, now.hour):

@@ -63,8 +63,8 @@ def summarize(lines: list[str], day: date) -> dict:
         if when.date() != day or method != "GET" or BOT.search(ua):
             continue
         path = path.split("?")[0]
-        if path.startswith("/go/") and status in ("301", "302"):
-            clicks[path[4:]] += 1
+        if path.startswith("/go/") and status == "200":
+            clicks[path[4:].strip("/")] += 1
             continue
         if status != "200" or ASSET.search(path):
             continue

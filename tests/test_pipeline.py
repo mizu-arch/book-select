@@ -383,7 +383,7 @@ class AccessReportTest(unittest.TestCase):
             L("3.3.3.3", "/", "-", "Googlebot/2.1"),
             L("4.4.4.4", "/hero.jpg", "-", "Mozilla/5.0"),
             L("5.5.5.5", "/", "-", "Mozilla/5.0", t="15/Dec/2026:10:00:00 +0900"),
-            L("6.6.6.6", "/go/9784101215112", "https://bookselect.jp/", "Mozilla/5.0", st="302"),
+            L("6.6.6.6", "/go/9784101215112/", "https://bookselect.jp/", "Mozilla/5.0"),
         ]
         s = ar.summarize(lines, date(2026, 12, 16))
         self.assertEqual((s["views"], s["visitors"]), (3, 2))
@@ -391,3 +391,24 @@ class AccessReportTest(unittest.TestCase):
         self.assertEqual(s["sources"]["Threads"], 1)
         self.assertEqual(s["clicks"]["9784101215112"], 1)
         self.assertIn("訪問者 約2人", ar.report_text(s, date(2026, 12, 16)))
+
+
+class DashboardTest(unittest.TestCase):
+    def test_build_writes_page_with_secret_path(self):
+        import tempfile
+        from datetime import date
+        from pathlib import Path
+        from pipeline import dashboard
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            (t / "logs").mkdir()
+            (t / "logs" / "access.log").write_text(
+                '1.1.1.1 - - [16/Dec/2026:10:00:00 +0900] "GET / HTTP/1.1" 200 1 "https://t.co/a" "Mozilla/5.0"\n'
+                '1.1.1.1 - - [16/Dec/2026:10:01:00 +0900] "GET /go/9784101215112/ HTTP/1.1" 200 1 "-" "Mozilla/5.0"\n')
+            tok, new = dashboard.build(t / "logs", t / "data", t / "site", date(2026, 12, 17), "12/17 10:00")
+            self.assertTrue(new)
+            self.assertEqual(dashboard.build(t / "logs", t / "data", t / "site", date(2026, 12, 17), "x")[1], False)
+            page = (t / "site" / "d" / tok / "index.html").read_text()
+            self.assertIn("訪問者", page)
+            self.assertIn("noindex", page)
+            self.assertIn("まだ接続していません", page)
