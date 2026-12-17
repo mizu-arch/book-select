@@ -18,6 +18,9 @@ else
   git -C "$SRC" reset --hard origin/main || fail "reset"
 fi
 
+# 画像などの素材は、コードの更新の有無にかかわらず毎回そろえる（ヘッダーの写真・共有画像用）
+mkdir -p "$DST/assets" && cp -a "$SRC/assets/." "$DST/assets/" 2>/dev/null
+
 NEW=$(git -C "$SRC" rev-parse HEAD)
 OLD=$(cat "$DST/.deployed_commit" 2>/dev/null || echo none)
 if [ "$NEW" = "$OLD" ]; then echo "no change ($NEW)"; exit 0; fi

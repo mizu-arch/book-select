@@ -120,12 +120,12 @@ def main() -> int:
         a.site.mkdir(parents=True, exist_ok=True)
         (a.site / "index.html").write_text(
             render_site(json.loads(picks_file.read_text()), a.today, aff_id))
-        og = Path(__file__).resolve().parent.parent / "assets" / "og.png"
-        if og.exists():
-            (a.site / "og.png").write_bytes(og.read_bytes())
-        hero = og.parent / "hero.jpg"
-        if hero.exists():
-            (a.site / "hero.jpg").write_bytes(hero.read_bytes())
+        for name in ("og.png", "hero.jpg"):
+            # 素材は /opt/book-select/assets か、GitHubの取り込み先（常に最新）から探す
+            for base in (Path(__file__).resolve().parent.parent / "assets", Path("/opt/book-select-repo/assets")):
+                if (base / name).exists():
+                    (a.site / name).write_bytes((base / name).read_bytes())
+                    break
         for b in json.loads(picks_file.read_text()):
             isbn = "".join(c for c in b.get("isbn", "") if c.isdigit())
             if isbn:
