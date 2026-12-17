@@ -17,7 +17,8 @@ a{color:inherit;text-decoration:none}
 a:focus-visible,summary:focus-visible{outline:3px solid var(--berry);outline-offset:3px;border-radius:4px}
 .wrap{max-width:1120px;margin:0 auto;padding:0 20px}
 .ban{position:relative;margin:14px 0 34px;border-radius:28px;overflow:hidden;color:#fff;padding:clamp(22px,4vw,40px) clamp(22px,5vw,56px) clamp(30px,6vw,64px);min-height:clamp(260px,42vw,420px);display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(100deg,rgba(18,10,8,.78),rgba(18,10,8,.4) 65%,rgba(18,10,8,.25)),url(/hero.jpg) center 40%/cover #3a2c26}
-.logo{font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:19px;letter-spacing:.12em}
+.logo{display:inline-flex;align-items:center;gap:7px;font-family:Jost,"Noto Sans JP",sans-serif;font-size:clamp(20px,3.4vw,28px);letter-spacing:.03em;line-height:1;color:#fff}
+.logo b{background:#d9253f;font-weight:600;padding:.1em .2em .1em .25em}.logo span{font-weight:300}
 .hero-t{margin:28px 0 8px;font-family:"Noto Sans JP",sans-serif;font-weight:900;font-size:clamp(30px,6.4vw,64px);line-height:1.25;letter-spacing:.02em;text-shadow:0 3px 18px rgba(0,0,0,.45)}
 .hero-s{margin:0;color:#fff;opacity:.92;font-size:14.5px;max-width:34em}
 .today{display:grid;grid-template-columns:minmax(180px,300px) 1fr;gap:clamp(20px,5vw,56px);align-items:center;background:var(--wash);border-radius:28px;padding:clamp(22px,4.5vw,52px)}
@@ -152,10 +153,11 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
 <meta property="og:image" content="https://bookselect.jp/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://bookselect.jp/og.png">
 <meta property="og:description" content="いま読者やメディアが話題にしている本を毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Jost:wght@300;600&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23d9253f'/%3E%3Ctext x='32' y='47' text-anchor='middle' font-family='Jost,Arial,sans-serif' font-weight='600' font-size='44' fill='%23fff'%3EB%3C/text%3E%3C/svg%3E">
 <style>{CSS}</style>
 <script>{CF_JS}</script></head><body><div class="wrap">
-<main><section class="ban"><div class="logo">BOOK SELECT</div><div><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
+<main><section class="ban"><div class="logo" role="img" aria-label="BOOK SELECT"><b>BOOK</b><span>SELECT</span></div><div><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
 <p class="hero-s">いま読者やメディアが話題にしている本を、毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。更新: {today.isoformat()}</p></div></section>
 {body}
 <p class="how">選び方について: PR TIMES・読書メーター・新聞やNHKなどで話題の本を集め、書誌データで実在を確認したものだけを載せています。</p>
