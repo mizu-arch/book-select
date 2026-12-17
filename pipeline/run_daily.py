@@ -19,13 +19,13 @@ from .bookmeter import collect_bookmeter
 from .choose import choose
 from .collect import BOOK_HINTS, MEDIA_KEYWORDS, collect
 from .render import go_page, render_site, robots_txt, sitemap_xml
-from . import access_report, dashboard, sns_stats, social
+from . import access_report, covers, dashboard, sns_stats, social
 from .resolve import ndl_resolver, resolve_candidates
 from .verify import verify
 
 
 def run(feeds: dict[str, str], data_dir: Path, today: date, fetch=openbd.default_fetch,
-        extra: list | None = None, resolver=None, stamp: str = "") -> dict:
+        extra: list | None = None, resolver=None, stamp: str = "", cover_get=covers._get) -> dict:
     extra = extra or []
     candidates = collect(feeds, today, MEDIA_KEYWORDS, BOOK_HINTS) + extra
     if resolver:
@@ -36,6 +36,9 @@ def run(feeds: dict[str, str], data_dir: Path, today: date, fetch=openbd.default
     pub_file = data_dir / "published.json"
     published = set(json.loads(pub_file.read_text())) if pub_file.exists() else set()
     picks = choose(verified, published, today)
+    for b in picks:   # 白紙の書影を避ける（書影が取れた本は上書きしない）
+        if not b.get("cover") and b.get("isbn"):
+            b["cover"] = covers.resolve_cover(b["isbn"], cover_get)
 
     out = data_dir / today.isoformat()
     out.mkdir(parents=True, exist_ok=True)

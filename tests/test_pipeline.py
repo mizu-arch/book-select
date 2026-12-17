@@ -433,3 +433,19 @@ class SnsStatsTest(unittest.TestCase):
             self.assertEqual(len(calls), 2)
             self.assertIn("未設定", sns_stats.update(Path(t), {}, date(2026, 12, 17), fake))
         self.assertEqual(sns_stats.parse_views({"data": [{"name": "views", "values": [{"value": 3}, {"value": 4}]}]}), 7)
+
+
+class CoversTest(unittest.TestCase):
+    def test_blank_google_falls_back_to_ndl(self):
+        from pipeline import covers
+        sizes = {"books.google.com": 1500, "ndlsearch": 9000}
+        get = lambda url: b"x" * next(v for k, v in sizes.items() if k in url)
+        self.assertIn("ndlsearch", covers.resolve_cover("9784000235037", get))
+
+    def test_good_google_kept_and_none_is_empty(self):
+        from pipeline import covers
+        self.assertIn("books.google.com", covers.resolve_cover("9784000235037", lambda u: b"x" * 8000))
+        self.assertEqual(covers.resolve_cover("9784000235037", lambda u: b"x" * 100), "")
+        def boom(u):
+            raise OSError("x")
+        self.assertEqual(covers.resolve_cover("9784000235037", boom), "")
