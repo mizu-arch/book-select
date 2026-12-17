@@ -87,7 +87,7 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
 <title>BOOK SELECT｜今、話題の本</title>
 <meta name="description" content="テレビ・新聞・出版社の発表などで取り上げられた本を、根拠つきで紹介します。">
 <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-N5S6PR9T"></script>
-<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());</script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());</script>
 <link rel="canonical" href="https://bookselect.jp/">
 <meta property="og:type" content="website"><meta property="og:site_name" content="BOOK SELECT">
 <meta property="og:title" content="BOOK SELECT｜今、話題の本"><meta property="og:url" content="https://bookselect.jp/">
