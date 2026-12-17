@@ -18,7 +18,7 @@ from . import openbd
 from .bookmeter import collect_bookmeter
 from .choose import choose
 from .collect import BOOK_HINTS, MEDIA_KEYWORDS, collect
-from .render import render_site
+from .render import render_site, robots_txt, sitemap_xml
 from . import social
 from .resolve import ndl_resolver, resolve_candidates
 from .verify import verify
@@ -117,6 +117,8 @@ def main() -> int:
         a.site.mkdir(parents=True, exist_ok=True)
         (a.site / "index.html").write_text(
             render_site(json.loads(picks_file.read_text()), a.today, aff_id))
+        (a.site / "robots.txt").write_text(robots_txt())
+        (a.site / "sitemap.xml").write_text(sitemap_xml(a.today))
     s["feed_failures"] = failures
     fresh = new_failures(failures, a.data / "feed_alert.json", a.today)
     if fresh:

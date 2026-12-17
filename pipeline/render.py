@@ -86,6 +86,10 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BOOK SELECT｜今、話題の本</title>
 <meta name="description" content="テレビ・新聞・出版社の発表などで取り上げられた本を、根拠つきで紹介します。">
+<link rel="canonical" href="https://bookselect.jp/">
+<meta property="og:type" content="website"><meta property="og:site_name" content="BOOK SELECT">
+<meta property="og:title" content="BOOK SELECT｜今、話題の本"><meta property="og:url" content="https://bookselect.jp/">
+<meta property="og:description" content="テレビ・新聞・出版社の発表などで取り上げられた本を、根拠つきで紹介します。">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
 <style>{CSS}</style>
 <script>{CF_JS}</script></head><body>
@@ -96,3 +100,14 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
 <p class="note">当サイトはアフィリエイト広告（楽天ブックス）を含みます。掲載の根拠は各本に表示した出典をご覧ください。</p>
 </main></body></html>
 """
+
+
+def robots_txt() -> str:
+    return "User-agent: *\nAllow: /\n\nSitemap: https://bookselect.jp/sitemap.xml\n"
+
+
+def sitemap_xml(today: date) -> str:
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            f'<url><loc>https://bookselect.jp/</loc><lastmod>{today.isoformat()}</lastmod>'
+            '<changefreq>daily</changefreq></url></urlset>\n')
