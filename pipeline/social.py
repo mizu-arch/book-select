@@ -20,20 +20,46 @@ SITE = "https://bookselect.jp"
 X_LIMIT = 140  # 日本語は1文字2カウント。余裕を見て全角140字以内ではなく安全側に短くする
 
 
-def post_text(picks: list[dict], today: date, limit: int = 120) -> str:
-    """今日の掲載から投稿文を作る。先頭の本を紹介し、残り冊数とサイトURLを添える。"""
+def _hook(b: dict, n: int = 38) -> str:
+    """紹介文の最初の一文を短くして返す。紹介文がなければ、話題の出どころだけを述べる。"""
+    d = " ".join((b.get("description") or "").split())
+    if d:
+        first = d.split("。")[0]
+        if len(first) > n:
+            first = first[: n - 1] + "…"
+        if len(first) >= 8:
+            return first
+    media = (b.get("media") or ["読書メーター"])[0]
+    return f"{media}で話題になっている一冊です。"
+
+
+def _title(b: dict, n: int = 30) -> str:
+    t = b["title"].split(" : ")[0].split(" = ")[0]
+    return "『" + (t if len(t) <= n else t[: n - 1] + "…") + "』"
+
+
+def post_text(picks: list[dict], today: date, limit: int = 120, kind: str = "x") -> str:
+    """今日の掲載から投稿文を作る。kind="x" は1冊＋一言、"threads" は3冊の長め。"""
     if not picks:
         return ""
+    if kind == "threads":
+        lines = ["みんなが夢中の本、今日の3冊をのぞいてみませんか？", ""]
+        for b in picks[:3]:
+            lines += [_title(b), _hook(b), ""]
+        rest = len(picks) - 3
+        if rest > 0:
+            lines.append(f"ほか{rest}冊も、なぜ話題かの根拠つきで紹介しています")
+        lines.append(SITE)
+        return "\n".join(lines)[:480]
     top = picks[0]
-    who = f"（{top['author']}）" if top.get("author") else ""
-    rest = len(picks) - 1
-    tail = f"\n他{rest}冊も出典つきで紹介中\n{SITE}" if rest > 0 else f"\n{SITE}"
-    head = "今日の話題の本\n"
-    title = f"『{top['title']}』{who}"
-    room = limit - len(head) - len(tail)
-    if len(title) > room:
-        title = title[: max(room - 1, 1)] + "…"
-    return head + title + tail
+    tail = f"\n{SITE}"
+    head = "今日のみんなが夢中の本\n"
+    title = _title(top) + "\n"
+    room = limit - len(head) - len(title) - len(tail)
+    hook = _hook(top)
+    if len(hook) > room:
+        hook = hook[: max(room - 1, 1)] + "…"
+    return head + title + hook + tail
 
 
 def should_post(state_file, today: date, hour: int, at_hour: int = 9) -> bool:
@@ -83,7 +109,7 @@ def post_threads(text: str, env: dict, http=_http) -> None:
     http(urllib.request.Request(f"{base}/threads_publish?{q}", method="POST"))
 
 
-def publish(text: str, env: dict, http=_http) -> dict:
+def publish(text, env: dict, http=_http) -> dict:
     """キーが揃っている先へ投稿し、結果（先→ "ok" / "失敗: …" / "未設定"）を返す。"""
     out = {}
     for name, keys, fn in (("X", ("X_API_KEY", "X_API_SECRET", "X_ACCESS_TOKEN", "X_ACCESS_SECRET"), post_x),
@@ -92,7 +118,7 @@ def publish(text: str, env: dict, http=_http) -> dict:
             out[name] = "未設定"
             continue
         try:
-            fn(text, env, http)
+            fn(text.get(name, "") if isinstance(text, dict) else text, env, http)
             out[name] = "ok"
         except Exception as e:
             out[name] = f"失敗: {e}"
@@ -101,9 +127,10 @@ def publish(text: str, env: dict, http=_http) -> dict:
 
 def run_social(picks: list[dict], today: date, env: dict, http=_http) -> str:
     """投稿してチャット用の結果文を返す。"""
-    text = post_text(picks, today)
-    if not text:
+    texts = {"X": post_text(picks, today, limit=130, kind="x"),
+             "Threads": post_text(picks, today, kind="threads")}
+    if not texts["X"]:
         return ""
-    res = publish(text, env, http)
+    res = publish(texts, env, http)
     status = "、".join(f"{k}:{v}" for k, v in res.items())
-    return f"BOOK SELECT SNS投稿（{status}）\n---\n{text}"
+    return f"BOOK SELECT SNS投稿（{status}）\n---\n[X]\n{texts['X']}\n---\n[Threads]\n{texts['Threads']}"
