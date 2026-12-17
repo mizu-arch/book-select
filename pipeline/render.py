@@ -154,7 +154,7 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://bookselect.jp/og.png">
 <meta property="og:description" content="いま読者やメディアが話題にしている本を毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Jost:wght@300;600&display=swap" rel="stylesheet">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23d9253f'/%3E%3Ctext x='32' y='47' text-anchor='middle' font-family='Jost,Arial,sans-serif' font-weight='600' font-size='44' fill='%23fff'%3EB%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23d9253f'/%3E%3Cpath transform='translate(1.8 -1)' fill='%23fff' fill-rule='evenodd' d='M16 11H33A10.5 10.5 0 0 1 33 32A11.5 11.5 0 0 1 33 55H16ZM24 18V27H32A4.5 4.5 0 0 0 32 18ZM24 37V48H33A5.5 5.5 0 0 0 33 37Z'/%3E%3C/svg%3E">
 <style>{CSS}</style>
 <script>{CF_JS}</script></head><body><div class="wrap">
 <main><section class="ban"><div class="logo" role="img" aria-label="BOOK SELECT"><b>BOOK</b><span>SELECT</span></div><div><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
