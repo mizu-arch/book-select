@@ -19,7 +19,7 @@ from .bookmeter import collect_bookmeter
 from .choose import choose
 from .collect import BOOK_HINTS, MEDIA_KEYWORDS, collect
 from .render import render_site, robots_txt, sitemap_xml
-from . import social
+from . import access_report, social
 from .resolve import ndl_resolver, resolve_candidates
 from .verify import verify
 
@@ -137,6 +137,15 @@ def main() -> int:
         text = daily_report_text(json.loads(picks_path.read_text()), a.today).replace('"', "'")
         notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
         subprocess.run(["sh", str(notify), text], check=False, timeout=60)
+    now_jst = datetime.now(ZoneInfo("Asia/Tokyo"))
+    log_dir = Path("/var/log/nginx")
+    if log_dir.exists() and access_report.should_send(a.data / "access_report_sent.txt", a.today, now_jst.hour):
+        try:
+            text = access_report.build_report(log_dir, a.today).replace('"', "'")
+            notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
+            subprocess.run(["sh", str(notify), text], check=False, timeout=60)
+        except Exception as e:   # 報告の失敗で本体の処理を止めない
+            print("access report failed:", e)
     if picks_path.exists():
         now = datetime.now(ZoneInfo("Asia/Tokyo"))
         if social.should_post(a.data / "social_posted.txt", a.today, now.hour):

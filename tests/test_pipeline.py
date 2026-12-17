@@ -368,3 +368,26 @@ class SocialTests(unittest.TestCase):
         self.assertFalse(social.should_post(f, d, 8))
         self.assertTrue(social.should_post(f, d, 9))
         self.assertFalse(social.should_post(f, d, 10))
+
+
+class AccessReportTest(unittest.TestCase):
+    def test_summary_counts_humans_only(self):
+        from datetime import date
+        from pipeline import access_report as ar
+        L = lambda ip, path, ref, ua, st="200", t="16/Dec/2026:10:00:00 +0900": (
+            f'{ip} - - [{t}] "GET {path} HTTP/1.1" {st} 100 "{ref}" "{ua}"')
+        lines = [
+            L("1.1.1.1", "/", "https://t.co/x", "Mozilla/5.0"),
+            L("1.1.1.1", "/", "-", "Mozilla/5.0"),
+            L("2.2.2.2", "/", "https://www.threads.com/", "Mozilla/5.0"),
+            L("3.3.3.3", "/", "-", "Googlebot/2.1"),
+            L("4.4.4.4", "/hero.jpg", "-", "Mozilla/5.0"),
+            L("5.5.5.5", "/", "-", "Mozilla/5.0", t="15/Dec/2026:10:00:00 +0900"),
+            L("6.6.6.6", "/go/9784101215112", "https://bookselect.jp/", "Mozilla/5.0", st="302"),
+        ]
+        s = ar.summarize(lines, date(2026, 12, 16))
+        self.assertEqual((s["views"], s["visitors"]), (3, 2))
+        self.assertEqual(s["sources"]["X"], 1)
+        self.assertEqual(s["sources"]["Threads"], 1)
+        self.assertEqual(s["clicks"]["9784101215112"], 1)
+        self.assertIn("訪問者 約2人", ar.report_text(s, date(2026, 12, 16)))

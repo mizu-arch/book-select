@@ -1,0 +1,107 @@
+"""nginxのアクセス記録から、前日のサイトの訪問状況をまとめる（毎朝の通知用）。"""
+from __future__ import annotations
+
+import gzip
+import re
+from collections import Counter
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
+
+JST = ZoneInfo("Asia/Tokyo")
+LINE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+)[^"]*" (\d{3}) \S+ "([^"]*)" "([^"]*)"')
+BOT = re.compile(r"bot|spider|crawl|slurp|curl|python|wget|monitor|uptime|headless|preview|facebookexternalhit", re.I)
+ASSET = re.compile(r"\.(png|jpe?g|gif|svg|ico|css|js|txt|xml|webp|woff2?)$", re.I)
+
+
+def read_lines(log_dir: Path, name: str = "access.log") -> list[str]:
+    lines: list[str] = []
+    for p in sorted(log_dir.glob(name + "*")):
+        try:
+            if p.suffix == ".gz":
+                lines += gzip.open(p, "rt", errors="replace").read().splitlines()
+            else:
+                lines += p.read_text(errors="replace").splitlines()
+        except OSError:
+            continue
+    return lines
+
+
+def source_of(ref: str) -> str:
+    host = urlparse(ref).netloc.lower().removeprefix("www.") if ref and ref != "-" else ""
+    if not host or host == "bookselect.jp":
+        return "直接・その他"
+    if host in ("t.co", "x.com", "twitter.com"):
+        return "X"
+    if "threads" in host:
+        return "Threads"
+    if "google" in host:
+        return "Google検索"
+    if "yahoo" in host:
+        return "Yahoo!検索"
+    if "instagram" in host:
+        return "Instagram"
+    return host
+
+
+def summarize(lines: list[str], day: date) -> dict:
+    views = 0
+    visitors: set[str] = set()
+    sources: Counter = Counter()
+    pages: Counter = Counter()
+    clicks: Counter = Counter()
+    for ln in lines:
+        m = LINE.match(ln)
+        if not m:
+            continue
+        ip, ts, method, path, status, ref, ua = m.groups()
+        try:
+            when = datetime.strptime(ts, "%d/%b/%Y:%H:%M:%S %z").astimezone(JST)
+        except ValueError:
+            continue
+        if when.date() != day or method != "GET" or BOT.search(ua):
+            continue
+        path = path.split("?")[0]
+        if path.startswith("/go/") and status in ("301", "302"):
+            clicks[path[4:]] += 1
+            continue
+        if status != "200" or ASSET.search(path):
+            continue
+        views += 1
+        visitors.add(ip)
+        pages[path] += 1
+        sources[source_of(ref)] += 1
+    return {"views": views, "visitors": len(visitors), "sources": sources, "pages": pages, "clicks": clicks}
+
+
+def report_text(s: dict, day: date, titles: dict | None = None) -> str:
+    titles = titles or {}
+    out = [f"BOOK SELECT アクセス報告（{day.month}/{day.day}）",
+           f"訪問者 約{s['visitors']}人、ページの表示 {s['views']}回"]
+    if s["sources"]:
+        out.append("流入元: " + "、".join(f"{k} {v}" for k, v in s["sources"].most_common(5)))
+    if s["clicks"]:
+        out.append("楽天ブックスへのクリック（本ごと）:")
+        out += [f"・{titles.get(k, k)} {v}回" for k, v in s["clicks"].most_common(8)]
+    elif s["views"]:
+        out.append("楽天ブックスへのクリックは、本ごとの計測を準備中です。")
+    if not s["views"]:
+        out.append("訪問の記録はありませんでした。")
+    return "\n".join(out)
+
+
+def should_send(state_file: Path, today: date, hour: int, at_hour: int = 8) -> bool:
+    if hour < at_hour:
+        return False
+    done = state_file.read_text().strip() if state_file.exists() else ""
+    if done == today.isoformat():
+        return False
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    state_file.write_text(today.isoformat())
+    return True
+
+
+def build_report(log_dir: Path, today: date, titles: dict | None = None) -> str:
+    day = today - timedelta(days=1)
+    return report_text(summarize(read_lines(log_dir), day), day, titles)
