@@ -142,20 +142,20 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
         body = '<p class="hero-s">本日の掲載はありません。</p>'
     return f"""<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BOOK SELECT｜今、話題の本</title>
-<meta name="description" content="テレビ・新聞・出版社の発表などで取り上げられた本を、根拠つきで紹介します。">
+<title>BOOK SELECT｜みんなが夢中の本、のぞいてみない？</title>
+<meta name="description" content="いま読者やメディアが話題にしている本を毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。">
 <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-N5S6PR9T"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());</script>
 <link rel="canonical" href="https://bookselect.jp/">
 <meta property="og:type" content="website"><meta property="og:site_name" content="BOOK SELECT">
-<meta property="og:title" content="BOOK SELECT｜今、話題の本"><meta property="og:url" content="https://bookselect.jp/">
-<meta property="og:description" content="テレビ・新聞・出版社の発表などで取り上げられた本を、根拠つきで紹介します。">
+<meta property="og:title" content="BOOK SELECT｜みんなが夢中の本、のぞいてみない？"><meta property="og:url" content="https://bookselect.jp/">
+<meta property="og:description" content="いま読者やメディアが話題にしている本を毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。">
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
 <style>{CSS}</style>
 <script>{CF_JS}</script></head><body><div class="wrap">
 <header class="hd"><div class="logo">BOOK SELECT</div></header>
-<main><h1 class="hero-t">いま、みんなが<br>手にとっている本。</h1>
-<p class="hero-s">レビューやメディアで話題になった本を、出典を確かめてから毎日ご紹介します。更新: {today.isoformat()}</p>
+<main><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
+<p class="hero-s">いま読者やメディアが話題にしている本を、毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。更新: {today.isoformat()}</p>
 {body}
 <section class="how"><b>どうやって選んでいるの？</b><p style="margin:6px 0 0">PR TIMES、読書メーター、新聞やNHKなどの情報から、いま話題に上がっている本を集め、書誌データで実在を確かめたものだけを載せています。選んだ理由は、各本の出典リンクで見られます。</p></section>
 <p class="note">当サイトはアフィリエイト広告（楽天ブックス）を含みます。</p>
