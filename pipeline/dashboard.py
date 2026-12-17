@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import html
 import json
-import secrets
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -41,16 +40,6 @@ def load_history(data: Path, today: date, days: int = 30) -> list:
         rec = json.loads(f.read_text()) if f.exists() else None
         out.append((d, rec))
     return out
-
-
-def get_token(data: Path) -> tuple[str, bool]:
-    f = data / "dashboard_token.txt"
-    if f.exists():
-        return f.read_text().strip(), False
-    tok = secrets.token_urlsafe(18)
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(tok)
-    return tok, True
 
 
 def _bars(vals: list, labels: list, color: str = "#d9253f") -> str:
@@ -135,19 +124,20 @@ def render(history: list, titles: dict, sns: dict | None, sales: list | None, up
 </div></body></html>"""
 
 
-def build(log_dir: Path, data: Path, site: Path, today: date, updated: str) -> tuple[str, bool]:
-    """前日と当日分を集計し直して、ダッシュボードを書き出す。戻り値: (URLの合言葉, 初めて作ったか)"""
+def build(log_dir: Path, data: Path, out_dir: Path, today: date, updated: str) -> bool:
+    """前日と当日分を集計し直して、ダッシュボードを out_dir に書き出す（公開フォルダの外）。初めて作ったらTrue。"""
     for d in (today - timedelta(days=1), today):
         snapshot(log_dir, data, d)
+
     def load(name):
         f = data / name
         try:
             return json.loads(f.read_text()) if f.exists() else None
         except ValueError:
             return None
-    tok, new = get_token(data)
-    out = site / "d" / tok
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "index.html").write_text(render(load_history(data, today), titles_from_picks(data),
-                                           load("sns_stats.json"), load("sales.json"), updated))
-    return tok, new
+    out_dir.mkdir(parents=True, exist_ok=True)
+    page = out_dir / "index.html"
+    new = not page.exists()
+    page.write_text(render(load_history(data, today), titles_from_picks(data),
+                           load("sns_stats.json"), load("sales.json"), updated))
+    return new

@@ -394,7 +394,7 @@ class AccessReportTest(unittest.TestCase):
 
 
 class DashboardTest(unittest.TestCase):
-    def test_build_writes_page_with_secret_path(self):
+    def test_build_writes_page_outside_public_site(self):
         import tempfile
         from datetime import date
         from pathlib import Path
@@ -405,10 +405,11 @@ class DashboardTest(unittest.TestCase):
             (t / "logs" / "access.log").write_text(
                 '1.1.1.1 - - [16/Dec/2026:10:00:00 +0900] "GET / HTTP/1.1" 200 1 "https://t.co/a" "Mozilla/5.0"\n'
                 '1.1.1.1 - - [16/Dec/2026:10:01:00 +0900] "GET /go/9784101215112/ HTTP/1.1" 200 1 "-" "Mozilla/5.0"\n')
-            tok, new = dashboard.build(t / "logs", t / "data", t / "site", date(2026, 12, 17), "12/17 10:00")
-            self.assertTrue(new)
-            self.assertEqual(dashboard.build(t / "logs", t / "data", t / "site", date(2026, 12, 17), "x")[1], False)
-            page = (t / "site" / "d" / tok / "index.html").read_text()
+            out = t / "private" / "d"
+            self.assertTrue(dashboard.build(t / "logs", t / "data", out, date(2026, 12, 17), "12/17 10:00"))
+            self.assertFalse(dashboard.build(t / "logs", t / "data", out, date(2026, 12, 17), "x"))
+            self.assertFalse((t / "site").exists())
+            page = (out / "index.html").read_text()
             self.assertIn("訪問者", page)
             self.assertIn("noindex", page)
             self.assertIn("まだ接続していません", page)

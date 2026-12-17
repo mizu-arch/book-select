@@ -98,6 +98,9 @@ def new_failures(names: list[str], state_file: Path, today: date) -> list[str]:
     return fresh
 
 
+PRIVATE_DIR = Path("/var/www/bookselect-private/d")   # 公開フォルダの外。nginxのパスワード認証つきでだけ配信する
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", type=Path, default=Path("config/feeds.json"))
@@ -153,10 +156,10 @@ def main() -> int:
             print("access report failed:", e)
     if a.site and log_dir.exists():
         try:
-            tok, created = dashboard.build(log_dir, a.data, a.site, now_jst.date(), now_jst.strftime("%m/%d %H:%M"))
+            created = dashboard.build(log_dir, a.data, PRIVATE_DIR, now_jst.date(), now_jst.strftime("%m/%d %H:%M"))
             if created:
                 notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
-                subprocess.run(["sh", str(notify), f"BOOK SELECT ダッシュボードができました（この住所を知っている人だけが見られます）: https://bookselect.jp/d/{tok}/"],
+                subprocess.run(["sh", str(notify), "BOOK SELECT ダッシュボードを作りました。パスワードを設定すると https://bookselect.jp/d/ で見られます（設定するまでは誰にも見えません）"],
                                check=False, timeout=60)
         except Exception as e:
             print("dashboard failed:", e)
