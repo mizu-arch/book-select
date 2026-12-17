@@ -12,37 +12,37 @@ from datetime import date
 CSS = """
 :root{--paper:#faf8fb;--ink:#2a2036;--sub:#6f6679;--line:#e4dcec;--wash:#ece5f4;--berry:#b83a62;--berry-d:#962c4e}
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:"Zen Kaku Gothic New","Noto Sans JP",system-ui,sans-serif;line-height:1.8;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:"Noto Sans JP",system-ui,sans-serif;line-height:1.8;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}
 a:focus-visible,summary:focus-visible{outline:3px solid var(--berry);outline-offset:3px;border-radius:4px}
 .wrap{max-width:1120px;margin:0 auto;padding:0 20px}
-.hd{padding:18px 0}.logo{font-family:"Shippori Mincho B1",serif;font-weight:800;font-size:19px;letter-spacing:.12em}
-.hero-t{margin:18px 0 4px;font-family:"Shippori Mincho B1",serif;font-weight:800;font-size:clamp(26px,5.2vw,44px);line-height:1.35;letter-spacing:.02em}
+.hd{padding:18px 0}.logo{font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:19px;letter-spacing:.12em}
+.hero-t{margin:18px 0 4px;font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:clamp(26px,5.2vw,44px);line-height:1.35;letter-spacing:.02em}
 .hero-s{margin:0 0 26px;color:var(--sub);font-size:14.5px;max-width:34em}
 .today{display:grid;grid-template-columns:minmax(180px,300px) 1fr;gap:clamp(20px,5vw,56px);align-items:center;background:var(--wash);border-radius:28px;padding:clamp(22px,4.5vw,52px)}
 .today .cover{width:100%;box-shadow:0 22px 40px rgba(42,32,54,.28)}
 .stamp{display:inline-block;background:var(--berry);color:#fff;font-size:13px;font-weight:700;padding:3px 14px;border-radius:999px}
-.today h2{margin:12px 0 4px;font-family:"Shippori Mincho B1",serif;font-weight:800;font-size:clamp(26px,4.6vw,42px);line-height:1.35}
+.today h2{margin:12px 0 4px;font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:clamp(26px,4.6vw,42px);line-height:1.35}
 .au{color:var(--sub);font-size:13.5px}
 .quote{margin:18px 0;padding-left:16px;border-left:4px solid var(--berry);font-size:15px}
 .quote small{display:block;color:var(--sub);font-size:12px}
 .shop{display:inline-block;white-space:nowrap;padding:10px 26px;border-radius:999px;background:var(--berry);color:#fff;font-size:14px;font-weight:700}
 .shop:hover{background:var(--berry-d)}
-.sec-t{margin:56px 0 18px;font-family:"Shippori Mincho B1",serif;font-weight:800;font-size:clamp(20px,3.4vw,26px)}
+.sec-t{margin:56px 0 18px;font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:clamp(20px,3.4vw,26px)}
 .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:34px 22px}
 .bk{display:flex;flex-direction:column}
 .bk .cover{width:100%;box-shadow:0 12px 22px rgba(42,32,54,.2)}
 .bk .shelf-line{height:6px;margin:0 -6px 12px;background:linear-gradient(var(--line),var(--paper));border-radius:0 0 4px 4px}
-.bk h3{margin:0;font-family:"Shippori Mincho B1",serif;font-weight:700;font-size:16.5px;line-height:1.5}
+.bk h3{margin:0;font-family:"Noto Sans JP",sans-serif;font-weight:700;font-size:16.5px;line-height:1.5}
 .badge{display:inline-block;align-self:flex-start;margin:0 0 8px;font-size:11.5px;font-weight:700;color:var(--berry-d);background:var(--wash);padding:1px 10px;border-radius:999px}
 .bk details{margin:8px 0 12px;font-size:12px;color:var(--sub)}
 .bk summary{cursor:pointer;color:var(--ink);font-weight:500}
 .bk ul{margin:6px 0 0;padding-left:1.2em}.bk a.src{text-decoration:underline}
 .bk .shop{margin-top:auto;align-self:flex-start;padding:7px 20px;font-size:13px}
 .cover{display:block;aspect-ratio:2/3;object-fit:cover;border-radius:4px;background:var(--wash)}
-.ph{display:flex;align-items:center;justify-content:center;font-family:"Shippori Mincho B1",serif;font-weight:800;font-size:44px;color:var(--berry-d)}
+.ph{display:flex;align-items:center;justify-content:center;font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:44px;color:var(--berry-d)}
 .how{margin-top:60px;padding:22px 24px;background:#fff;border:1px solid var(--line);border-radius:18px;font-size:13.5px}
-.how b{font-family:"Shippori Mincho B1",serif;font-size:16px}
+.how b{font-family:"Noto Sans JP",sans-serif;font-size:16px}
 .note{margin:22px 0 40px;font-size:12px;color:var(--sub)}
 @media (max-width:620px){.today{grid-template-columns:110px 1fr;gap:16px;border-radius:20px}.today .cover{box-shadow:0 10px 20px rgba(42,32,54,.25)}.shelf{grid-template-columns:repeat(2,1fr);gap:26px 14px}}
 @media (prefers-reduced-motion:no-preference){.shop{transition:background .15s}}
@@ -150,7 +150,7 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
 <meta property="og:type" content="website"><meta property="og:site_name" content="BOOK SELECT">
 <meta property="og:title" content="BOOK SELECT｜みんなが夢中の本、のぞいてみない？"><meta property="og:url" content="https://bookselect.jp/">
 <meta property="og:description" content="いま読者やメディアが話題にしている本を毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。">
-<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>{CSS}</style>
 <script>{CF_JS}</script></head><body><div class="wrap">
 <header class="hd"><div class="logo">BOOK SELECT</div></header>
