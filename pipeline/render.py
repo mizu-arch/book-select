@@ -16,9 +16,10 @@ body{margin:0;background:var(--paper);color:var(--ink);font-family:"Noto Sans JP
 a{color:inherit;text-decoration:none}
 a:focus-visible,summary:focus-visible{outline:3px solid var(--berry);outline-offset:3px;border-radius:4px}
 .wrap{max-width:1120px;margin:0 auto;padding:0 20px}
-.hd{padding:18px 0}.logo{font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:19px;letter-spacing:.12em}
-.hero-t{margin:18px 0 4px;font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:clamp(26px,5.2vw,44px);line-height:1.35;letter-spacing:.02em}
-.hero-s{margin:0 0 26px;color:var(--sub);font-size:14.5px;max-width:34em}
+.ban{position:relative;margin:14px 0 34px;border-radius:28px;overflow:hidden;color:#fff;padding:clamp(22px,4vw,40px) clamp(22px,5vw,56px) clamp(30px,6vw,64px);min-height:clamp(260px,42vw,420px);display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(100deg,rgba(18,10,8,.78),rgba(18,10,8,.4) 65%,rgba(18,10,8,.25)),url(/hero.jpg) center 40%/cover #3a2c26}
+.logo{font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:19px;letter-spacing:.12em}
+.hero-t{margin:28px 0 8px;font-family:"Noto Sans JP",sans-serif;font-weight:900;font-size:clamp(30px,6.4vw,64px);line-height:1.25;letter-spacing:.02em;text-shadow:0 3px 18px rgba(0,0,0,.45)}
+.hero-s{margin:0;color:#fff;opacity:.92;font-size:14.5px;max-width:34em}
 .today{display:grid;grid-template-columns:minmax(180px,300px) 1fr;gap:clamp(20px,5vw,56px);align-items:center;background:var(--wash);border-radius:28px;padding:clamp(22px,4.5vw,52px)}
 .today .cover{width:100%;box-shadow:0 22px 40px rgba(42,32,54,.28)}
 .stamp{display:inline-block;background:var(--berry);color:#fff;font-size:13px;font-weight:700;padding:3px 14px;border-radius:999px}
@@ -41,9 +42,8 @@ a:focus-visible,summary:focus-visible{outline:3px solid var(--berry);outline-off
 .bk .shop{margin-top:auto;align-self:flex-start;padding:7px 20px;font-size:13px}
 .cover{display:block;aspect-ratio:2/3;object-fit:cover;border-radius:4px;background:var(--wash)}
 .ph{display:flex;align-items:center;justify-content:center;font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:44px;color:var(--berry-d)}
-.how{margin-top:60px;padding:22px 24px;background:#fff;border:1px solid var(--line);border-radius:18px;font-size:13.5px}
-.how b{font-family:"Noto Sans JP",sans-serif;font-size:16px}
-.note{margin:22px 0 40px;font-size:12px;color:var(--sub)}
+.how{margin:56px 0 0;font-size:12px;color:var(--sub)}
+.note{margin:6px 0 40px;font-size:12px;color:var(--sub)}
 @media (max-width:620px){.today{grid-template-columns:110px 1fr;gap:16px;border-radius:20px}.today .cover{box-shadow:0 10px 20px rgba(42,32,54,.25)}.shelf{grid-template-columns:repeat(2,1fr);gap:26px 14px}}
 @media (prefers-reduced-motion:no-preference){.shop{transition:background .15s}}
 """
@@ -155,12 +155,11 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>{CSS}</style>
 <script>{CF_JS}</script></head><body><div class="wrap">
-<header class="hd"><div class="logo">BOOK SELECT</div></header>
-<main><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
-<p class="hero-s">いま読者やメディアが話題にしている本を、毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。更新: {today.isoformat()}</p>
+<main><section class="ban"><div class="logo">BOOK SELECT</div><div><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
+<p class="hero-s">いま読者やメディアが話題にしている本を、毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。更新: {today.isoformat()}</p></div></section>
 {body}
-<section class="how"><b>どうやって選んでいるの？</b><p style="margin:6px 0 0">PR TIMES、読書メーター、新聞やNHKなどの情報から、いま話題に上がっている本を集め、書誌データで実在を確かめたものだけを載せています。選んだ理由は、各本の出典リンクで見られます。</p></section>
-<p class="note">当サイトはアフィリエイト広告（楽天ブックス）を含みます。</p>
+<p class="how">選び方について: PR TIMES・読書メーター・新聞やNHKなどで話題の本を集め、書誌データで実在を確認したものだけを載せています。</p>
+<p class="note">当サイトはアフィリエイト広告（楽天ブックス）を含みます。トップの写真: Unsplash</p>
 </main></div></body></html>
 """
 

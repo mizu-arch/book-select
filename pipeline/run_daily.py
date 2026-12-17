@@ -120,6 +120,9 @@ def main() -> int:
         og = Path(__file__).resolve().parent.parent / "assets" / "og.png"
         if og.exists():
             (a.site / "og.png").write_bytes(og.read_bytes())
+        hero = og.parent / "hero.jpg"
+        if hero.exists():
+            (a.site / "hero.jpg").write_bytes(hero.read_bytes())
         (a.site / "robots.txt").write_text(robots_txt())
         (a.site / "sitemap.xml").write_text(sitemap_xml(a.today))
     s["feed_failures"] = failures
