@@ -149,6 +149,8 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
 <link rel="canonical" href="https://bookselect.jp/">
 <meta property="og:type" content="website"><meta property="og:site_name" content="BOOK SELECT">
 <meta property="og:title" content="BOOK SELECT｜みんなが夢中の本、のぞいてみない？"><meta property="og:url" content="https://bookselect.jp/">
+<meta property="og:image" content="https://bookselect.jp/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://bookselect.jp/og.png">
 <meta property="og:description" content="いま読者やメディアが話題にしている本を毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>{CSS}</style>

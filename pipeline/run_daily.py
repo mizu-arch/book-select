@@ -117,6 +117,9 @@ def main() -> int:
         a.site.mkdir(parents=True, exist_ok=True)
         (a.site / "index.html").write_text(
             render_site(json.loads(picks_file.read_text()), a.today, aff_id))
+        og = Path(__file__).resolve().parent.parent / "assets" / "og.png"
+        if og.exists():
+            (a.site / "og.png").write_bytes(og.read_bytes())
         (a.site / "robots.txt").write_text(robots_txt())
         (a.site / "sitemap.xml").write_text(sitemap_xml(a.today))
     s["feed_failures"] = failures
