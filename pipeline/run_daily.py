@@ -18,7 +18,7 @@ from . import openbd
 from .bookmeter import collect_bookmeter
 from .choose import choose
 from .collect import BOOK_HINTS, MEDIA_KEYWORDS, collect
-from . import archive
+from . import archive, weekly
 from .render import archive_page, book_page, go_page, render_site, robots_txt, sitemap_xml
 from . import access_report, covers, dashboard, sns_stats, social
 from .resolve import ndl_resolver, resolve_candidates
@@ -164,6 +164,14 @@ def main() -> int:
             subprocess.run(["sh", str(notify), text], check=False, timeout=60)
         except Exception as e:   # 報告の失敗で本体の処理を止めない
             print("access report failed:", e)
+    if log_dir.exists() and weekly.should_run(a.data / "weekly_sent.txt", now_jst.date(), now_jst.hour):
+        try:
+            titles = {k: v["title"] for k, v in archive.load_history(a.data).items()}
+            text = weekly.run(log_dir, a.data, now_jst.date(), titles).replace('"', "'")
+            notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
+            subprocess.run(["sh", str(notify), text], check=False, timeout=60)
+        except Exception as e:   # 週報の失敗で本体の処理を止めない
+            print("weekly report failed:", e)
     if now_jst.hour >= 8:
         err = sns_stats.update(a.data, dict(os.environ), a.today)
         alert = a.data / "sns_stats_alert.txt"

@@ -481,3 +481,25 @@ class ArchiveTests(unittest.TestCase):
     def test_empty_data_dir(self):
         from pipeline import archive
         self.assertEqual(archive.load_history(Path(tempfile.mkdtemp()) / "none"), {})
+
+
+class WeeklyTests(unittest.TestCase):
+    def test_should_run_only_sunday_evening_once(self):
+        from pipeline import weekly
+        f = Path(tempfile.mkdtemp()) / "w.txt"
+        self.assertFalse(weekly.should_run(f, date(2026, 12, 18), 21))   # 金曜
+        self.assertFalse(weekly.should_run(f, date(2026, 12, 20), 19))   # 日曜の昼
+        self.assertTrue(weekly.should_run(f, date(2026, 12, 20), 21))
+        self.assertFalse(weekly.should_run(f, date(2026, 12, 20), 22))
+
+    def test_build_low_traffic_does_not_judge(self):
+        from pipeline import weekly
+        d = Path(tempfile.mkdtemp())
+        (d / "log.jsonl").write_text(json.dumps({"date": "2026-12-19", "candidates": 12, "picked": 8}) + "\n")
+        ln = '1.2.3.4 - - [19/Dec/2026:10:00:00 +0900] "GET /book/9784101010014/ HTTP/1.1" 200 5 "https://x.com/a" "Mozilla/5.0"'
+        go = '1.2.3.4 - - [19/Dec/2026:10:01:00 +0900] "GET /go/9784101010014/ HTTP/1.1" 200 5 "-" "Mozilla/5.0"'
+        text = weekly.build([ln, go], d, date(2026, 12, 20), {"9784101010014": "吾輩は猫である"})
+        self.assertIn("楽天ブックスへのクリック 1回", text)
+        self.assertIn("X 1", text)
+        self.assertIn("判定しません", text)
+        self.assertIn("吾輩は猫である", text)
