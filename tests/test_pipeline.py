@@ -348,7 +348,9 @@ class SocialTests(unittest.TestCase):
 
     def test_publish_unset_and_ok(self):
         from pipeline import social
-        self.assertEqual(social.publish("x", {}), {"X": "未設定", "Threads": "未設定"})
+        self.assertEqual(social.publish("x", {}), {"Threads": "未設定"})
+        xenv = {"X_API_KEY": "k", "X_API_SECRET": "s", "X_ACCESS_TOKEN": "t", "X_ACCESS_SECRET": "u"}
+        self.assertEqual(social.publish("x", xenv, http=lambda r: self.fail("Xへ投稿してはいけない")), {"Threads": "未設定"})
         calls = []
         env = {"THREADS_USER_ID": "1", "THREADS_ACCESS_TOKEN": "t"}
         r = social.publish("x", env, http=lambda req: calls.append(req.full_url) or {"id": "9"})
@@ -449,3 +451,33 @@ class CoversTest(unittest.TestCase):
         def boom(u):
             raise OSError("x")
         self.assertEqual(covers.resolve_cover("9784000235037", boom), "")
+
+
+class ArchiveTests(unittest.TestCase):
+    def test_history_book_page_archive_sitemap(self):
+        from pipeline import archive
+        from pipeline.render import archive_page, book_page, sitemap_xml
+        d = Path(tempfile.mkdtemp())
+        pick = {"isbn": "9784101010014", "title": "吾輩は猫である", "author": "夏目漱石", "publisher": "新潮社",
+                "cover": "", "description": "あらすじ", "evidence": ["読書メーターで言及（2026-12-13）: https://example.com/a"]}
+        for day, stamp in (("2026-12-13", "0800"), ("2026-12-14", "0900"), ("2026-12-14", "1000")):
+            (d / day).mkdir(exist_ok=True)
+            (d / day / f"picks-{stamp}.json").write_text(json.dumps([pick], ensure_ascii=False))
+        h = archive.load_history(d)
+        b = h["9784101010014"]
+        self.assertEqual((b["first"], b["last"]), ("2026-12-13", "2026-12-14"))
+        self.assertEqual(len(b["evidence"]), 1)
+        page = book_page(b)
+        self.assertIn("https://bookselect.jp/book/9784101010014/", page)
+        self.assertIn("https://example.com/a", page)
+        self.assertIn("beingmercury", page)
+        a = archive_page(archive.by_day(h))
+        self.assertLess(a.index("2026-12-14"), a.index("2026-12-13"))
+        self.assertIn("/book/9784101010014/", a)
+        sm = sitemap_xml(date(2026, 12, 18), h)
+        self.assertIn("https://bookselect.jp/archive/", sm)
+        self.assertIn("/book/9784101010014/", sm)
+
+    def test_empty_data_dir(self):
+        from pipeline import archive
+        self.assertEqual(archive.load_history(Path(tempfile.mkdtemp()) / "none"), {})

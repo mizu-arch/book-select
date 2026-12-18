@@ -1,8 +1,10 @@
 """SNS投稿文を作り、認証キーがあれば自動投稿、なければチャットに下書きを送る。
 
 キーは環境変数（/etc/book-select.env）から読む。
-  X:       X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET
   Threads: THREADS_USER_ID, THREADS_ACCESS_TOKEN
+Xへの投稿は、クラウドの定期実行「BOOK SELECT 毎朝のX投稿」（サーバーのChrome）の1本だけにする。
+二重投稿を防ぐため、このプログラムは既定ではXへ投稿しない（post_x と鍵の読み込みは残してある。
+APIへ切り替えるときは publish の targets に "X" を加え、定期実行を止める）。
 """
 from __future__ import annotations
 import base64
@@ -109,11 +111,13 @@ def post_threads(text: str, env: dict, http=_http) -> None:
     http(urllib.request.Request(f"{base}/threads_publish?{q}", method="POST"))
 
 
-def publish(text, env: dict, http=_http) -> dict:
-    """キーが揃っている先へ投稿し、結果（先→ "ok" / "失敗: …" / "未設定"）を返す。"""
+def publish(text, env: dict, http=_http, targets: tuple[str, ...] = ("Threads",)) -> dict:
+    """targets のうちキーが揃っている先へ投稿し、結果（先→ "ok" / "失敗: …" / "未設定"）を返す。"""
     out = {}
     for name, keys, fn in (("X", ("X_API_KEY", "X_API_SECRET", "X_ACCESS_TOKEN", "X_ACCESS_SECRET"), post_x),
                            ("Threads", ("THREADS_USER_ID", "THREADS_ACCESS_TOKEN"), post_threads)):
+        if name not in targets:
+            continue
         if not all(env.get(k) for k in keys):
             out[name] = "未設定"
             continue
@@ -127,10 +131,9 @@ def publish(text, env: dict, http=_http) -> dict:
 
 def run_social(picks: list[dict], today: date, env: dict, http=_http) -> str:
     """投稿してチャット用の結果文を返す。"""
-    texts = {"X": post_text(picks, today, limit=130, kind="x"),
-             "Threads": post_text(picks, today, kind="threads")}
-    if not texts["X"]:
+    texts = {"Threads": post_text(picks, today, kind="threads")}
+    if not picks:
         return ""
     res = publish(texts, env, http)
     status = "、".join(f"{k}:{v}" for k, v in res.items())
-    return f"BOOK SELECT SNS投稿（{status}）\n---\n[X]\n{texts['X']}\n---\n[Threads]\n{texts['Threads']}"
+    return f"BOOK SELECT SNS投稿（{status}。Xは毎朝のChrome投稿の1本のみ）\n---\n[Threads]\n{texts['Threads']}"

@@ -44,8 +44,15 @@ a:focus-visible,summary:focus-visible{outline:3px solid var(--berry);outline-off
 .cover{display:block;aspect-ratio:2/3;object-fit:cover;border-radius:4px;background:var(--wash)}
 .ph{display:flex;align-items:center;justify-content:center;font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:44px;color:var(--berry-d)}
 .how{margin:56px 0 0;font-size:12px;color:var(--sub)}
+.nav{display:flex;gap:18px;align-items:center;margin:0 0 6px;font-size:13px}.nav a{text-decoration:underline;color:var(--sub)}
+.bookpage{display:grid;grid-template-columns:minmax(160px,280px) 1fr;gap:clamp(20px,5vw,48px);margin:14px 0 24px}
+.bookpage h1{margin:0 0 4px;font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:clamp(24px,4.4vw,38px);line-height:1.35}
+.bookpage .cover{width:100%;box-shadow:0 18px 34px rgba(42,32,54,.25)}
+.day{margin:28px 0 8px;font-weight:800;font-size:17px}.alist{margin:0;padding-left:1.2em}.alist li{margin:4px 0}.alist a{text-decoration:underline}
+.bk h3 a,.today h2 a{color:inherit}
+.foot{margin:40px 0 28px;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
 .note{margin:6px 0 40px;font-size:12px;color:var(--sub)}
-@media (max-width:620px){.today{grid-template-columns:110px 1fr;gap:16px;border-radius:20px}.today .cover{box-shadow:0 10px 20px rgba(42,32,54,.25)}.shelf{grid-template-columns:repeat(2,1fr);gap:26px 14px}}
+@media (max-width:620px){.bookpage{grid-template-columns:110px 1fr;gap:16px}.today{grid-template-columns:110px 1fr;gap:16px;border-radius:20px}.today .cover{box-shadow:0 10px 20px rgba(42,32,54,.25)}.shelf{grid-template-columns:repeat(2,1fr);gap:26px 14px}}
 @media (prefers-reduced-motion:no-preference){.shop{transition:background .15s}}
 """
 
@@ -113,12 +120,22 @@ def _shop(b: dict, affiliate_id: str, label: str = "楽天ブックスで見る"
     return f'<a class="shop" href="{link}" rel="noopener sponsored nofollow">{label}</a>'
 
 
+def _isbn(b: dict) -> str:
+    return "".join(c for c in b.get("isbn", "") if c.isdigit())
+
+
+def _title_link(b: dict) -> str:
+    t = html.escape(b["title"])
+    isbn = _isbn(b)
+    return f'<a href="/book/{isbn}/">{t}</a>' if isbn else t
+
+
 def _hero(b: dict, affiliate_id: str) -> str:
     t = html.escape(b["title"])
     why = "".join(_evidence_li(e) for e in b.get("evidence", []))
     desc = f'<p>{html.escape(b["description"][:140])}</p>' if b.get("description") else ""
     return (f'<section class="today">{_cover(b)}<div><span class="stamp">今日の一冊</span>'
-            f'<h2>{t}</h2><div class="au">{html.escape(_sub(b))}</div>{desc}'
+            f'<h2>{_title_link(b)}</h2><div class="au">{html.escape(_sub(b))}</div>{desc}'
             f'<div class="quote">{html.escape(_source_name(b))}<small>選ばれた理由は下の出典で確かめられます</small>'
             f'<ul class="srcs" style="margin:6px 0 0;padding-left:1.2em;font-size:12.5px">{why}</ul></div>'
             f'{_shop(b, affiliate_id)}</div></section>')
@@ -129,9 +146,43 @@ def _card(b: dict, affiliate_id: str) -> str:
     why = "".join(_evidence_li(e) for e in b.get("evidence", []))
     return (f'<article class="bk">{_cover(b)}<div class="shelf-line"></div>'
             f'<span class="badge">{html.escape(_source_name(b))}</span>'
-            f'<h3>{t}</h3><div class="au">{html.escape(_sub(b))}</div>'
+            f'<h3>{_title_link(b)}</h3><div class="au">{html.escape(_sub(b))}</div>'
             f'<details><summary>選ばれた理由</summary><ul>{why}</ul></details>'
             f'{_shop(b, affiliate_id)}</article>')
+
+
+FAVICON = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23d9253f'/%3E"
+           "%3Cpath transform='translate(1.8 -1)' fill='%23fff' fill-rule='evenodd' d='M16 11H33A10.5 10.5 0 0 1 33 32A11.5 11.5 0 0 1 33 55H16ZM24 18V27H32A4.5 4.5 0 0 0 32 18ZM24 37V48H33A5.5 5.5 0 0 0 33 37Z'/%3E%3C/svg%3E")
+
+OPERATOR = "運営：ビーイングマーキュリー株式会社　連絡先：bs@beingmercury.co.jp"
+
+
+def _footer() -> str:
+    return (f'<p class="foot">{html.escape(OPERATOR)}<br>'
+            "当サイトはアフィリエイト広告（楽天ブックス）を含みます。</p>")
+
+
+def _page(title: str, desc: str, canonical: str, body: str, og_title: str = "") -> str:
+    t, d = html.escape(title), html.escape(desc)
+    return f"""<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{t}</title>
+<meta name="description" content="{d}">
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-N5S6PR9T"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());</script>
+<link rel="canonical" href="{html.escape(canonical)}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="BOOK SELECT">
+<meta property="og:title" content="{html.escape(og_title or title)}"><meta property="og:url" content="{html.escape(canonical)}">
+<meta property="og:image" content="https://bookselect.jp/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://bookselect.jp/og.png">
+<meta property="og:description" content="{d}">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Jost:wght@300;600&display=swap" rel="stylesheet">
+<link rel="icon" href="{FAVICON}">
+<style>{CSS}</style>
+<script>{CF_JS}</script></head><body><div class="wrap">
+{body}
+</div></body></html>
+"""
 
 
 def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
@@ -142,29 +193,52 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
         body = top + more
     else:
         body = '<p class="hero-s">本日の掲載はありません。</p>'
-    return f"""<!DOCTYPE html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BOOK SELECT｜みんなが夢中の本、のぞいてみない？</title>
-<meta name="description" content="いま読者やメディアが話題にしている本を毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。">
-<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-N5S6PR9T"></script>
-<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());</script>
-<link rel="canonical" href="https://bookselect.jp/">
-<meta property="og:type" content="website"><meta property="og:site_name" content="BOOK SELECT">
-<meta property="og:title" content="BOOK SELECT｜みんなが夢中の本、のぞいてみない？"><meta property="og:url" content="https://bookselect.jp/">
-<meta property="og:image" content="https://bookselect.jp/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://bookselect.jp/og.png">
-<meta property="og:description" content="いま読者やメディアが話題にしている本を毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Jost:wght@300;600&display=swap" rel="stylesheet">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23d9253f'/%3E%3Cpath transform='translate(1.8 -1)' fill='%23fff' fill-rule='evenodd' d='M16 11H33A10.5 10.5 0 0 1 33 32A11.5 11.5 0 0 1 33 55H16ZM24 18V27H32A4.5 4.5 0 0 0 32 18ZM24 37V48H33A5.5 5.5 0 0 0 33 37Z'/%3E%3C/svg%3E">
-<style>{CSS}</style>
-<script>{CF_JS}</script></head><body><div class="wrap">
-<main><section class="ban"><div class="logo" role="img" aria-label="BOOK SELECT"><b>BOOK</b><span>SELECT</span></div><div><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
+    main = f"""<main><section class="ban"><div class="logo" role="img" aria-label="BOOK SELECT"><b>BOOK</b><span>SELECT</span></div><div><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
 <p class="hero-s">いま読者やメディアが話題にしている本を、毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。更新: {today.isoformat()}</p></div></section>
 {body}
-<p class="how">選び方について: PR TIMES・読書メーター・新聞やNHKなどで話題の本を集め、書誌データで実在を確認したものだけを載せています。</p>
-<p class="note">当サイトはアフィリエイト広告（楽天ブックス）を含みます。トップの写真: Unsplash</p>
-</main></div></body></html>
-"""
+<p class="how">選び方について: PR TIMES・読書メーター・新聞やNHKなどで話題の本を集め、書誌データで実在を確認したものだけを載せています。<a href="/archive/" style="text-decoration:underline">過去の掲載を見る</a></p>
+<p class="note">トップの写真: Unsplash</p>
+{_footer()}
+</main>"""
+    return _page("BOOK SELECT｜みんなが夢中の本、のぞいてみない？",
+                 "いま読者やメディアが話題にしている本を毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。",
+                 "https://bookselect.jp/", main)
+
+
+def book_page(b: dict, affiliate_id: str = "") -> str:
+    """本ごとのページ。話題になった根拠（出典と日付）を残す。検索から直接入る入口になる。"""
+    isbn = _isbn(b)
+    title = b["title"]
+    why = "".join(_evidence_li(e) for e in b.get("evidence", []))
+    desc = f'<p>{html.escape(b["description"][:200])}</p>' if b.get("description") else ""
+    when = ""
+    if b.get("days"):
+        when = (f'<p class="au">BOOK SELECTで話題として取り上げた日: {html.escape(b["days"][0])}'
+                + (f"（最後に掲載: {html.escape(b['days'][-1])}）" if b["days"][-1] != b["days"][0] else "") + "</p>")
+    sub = _sub(b)
+    body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a><a href="/archive/">過去の掲載</a></nav>'
+            f'<section class="bookpage">{_cover(b)}<div><span class="badge">{html.escape(_source_name(b))}</span>'
+            f'<h1>{html.escape(title)}</h1><div class="au">{html.escape(sub)}</div>{desc}{when}'
+            f'<div class="quote">なぜ話題なのか<small>選ばれた理由は次の出典で確かめられます</small>'
+            f'<ul style="margin:6px 0 0;padding-left:1.2em;font-size:12.5px">{why}</ul></div>'
+            f'{_shop(b, affiliate_id)}</div></section>{_footer()}</main>')
+    d = f"『{title}』（{sub}）が話題になっている理由を、出典つきで紹介。" if sub else f"『{title}』が話題になっている理由を、出典つきで紹介。"
+    return _page(f"『{title}』｜{_source_name(b)}｜BOOK SELECT", d, f"https://bookselect.jp/book/{isbn}/", body)
+
+
+def archive_page(days: dict[str, list[dict]]) -> str:
+    """掲載した日ごとの一覧（新しい日が先）。"""
+    parts = []
+    for day, books in days.items():
+        items = "".join(
+            f'<li><a href="/book/{_isbn(b)}/">{html.escape(b["title"])}</a>'
+            f'<span class="au">　{html.escape(_sub(b))}</span></li>' for b in books)
+        parts.append(f'<h2 class="day">{html.escape(day)}</h2><ul class="alist">{items}</ul>')
+    body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a></nav>'
+            f'<h1 class="sec-t" style="margin-top:20px">過去の掲載</h1>'
+            f'{"".join(parts) or "<p>まだ掲載はありません。</p>"}{_footer()}</main>')
+    return _page("過去の掲載｜BOOK SELECT", "BOOK SELECTがこれまでに取り上げた、話題の本の一覧です。",
+                 "https://bookselect.jp/archive/", body)
 
 
 def go_page(isbn: str, affiliate_id: str = "") -> str:
@@ -180,8 +254,11 @@ def robots_txt() -> str:
     return "User-agent: *\nAllow: /\nDisallow: /go/\n\nSitemap: https://bookselect.jp/sitemap.xml\n"
 
 
-def sitemap_xml(today: date) -> str:
+def sitemap_xml(today: date, books: dict[str, dict] | None = None) -> str:
+    urls = [("https://bookselect.jp/", today.isoformat(), "daily"),
+            ("https://bookselect.jp/archive/", today.isoformat(), "daily")]
+    for isbn, b in sorted((books or {}).items()):
+        urls.append((f"https://bookselect.jp/book/{isbn}/", (b.get("last") or today.isoformat()), "monthly"))
+    rows = "".join(f"<url><loc>{u}</loc><lastmod>{m}</lastmod><changefreq>{c}</changefreq></url>" for u, m, c in urls)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
-            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-            f'<url><loc>https://bookselect.jp/</loc><lastmod>{today.isoformat()}</lastmod>'
-            '<changefreq>daily</changefreq></url></urlset>\n')
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + rows + '</urlset>\n')

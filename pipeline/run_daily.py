@@ -18,7 +18,8 @@ from . import openbd
 from .bookmeter import collect_bookmeter
 from .choose import choose
 from .collect import BOOK_HINTS, MEDIA_KEYWORDS, collect
-from .render import go_page, render_site, robots_txt, sitemap_xml
+from . import archive
+from .render import archive_page, book_page, go_page, render_site, robots_txt, sitemap_xml
 from . import access_report, covers, dashboard, sns_stats, social
 from .resolve import ndl_resolver, resolve_candidates
 from .verify import verify
@@ -134,8 +135,14 @@ def main() -> int:
             if isbn:
                 (a.site / "go" / isbn).mkdir(parents=True, exist_ok=True)
                 (a.site / "go" / isbn / "index.html").write_text(go_page(isbn, aff_id))
+        history = archive.load_history(a.data)
+        for isbn, b in history.items():   # 本ごとの永続ページ（過去に載せた本も残す）
+            (a.site / "book" / isbn).mkdir(parents=True, exist_ok=True)
+            (a.site / "book" / isbn / "index.html").write_text(book_page(b, aff_id))
+        (a.site / "archive").mkdir(parents=True, exist_ok=True)
+        (a.site / "archive" / "index.html").write_text(archive_page(archive.by_day(history)))
         (a.site / "robots.txt").write_text(robots_txt())
-        (a.site / "sitemap.xml").write_text(sitemap_xml(a.today))
+        (a.site / "sitemap.xml").write_text(sitemap_xml(a.today, history))
     s["feed_failures"] = failures
     fresh = new_failures(failures, a.data / "feed_alert.json", a.today)
     if fresh:
