@@ -77,7 +77,7 @@ def _evidence_li(line: str) -> str:
     return f"<li>{html.escape(line)}</li>"
 
 
-CF_JS = ("function cf(i){var f=i.dataset.fb;if(f){i.dataset.fb='';i.src=f;}"
+CF_JS = ("function cf(i){var f=i.dataset.fb;if(f){var a=f.split('|');i.dataset.fb=a.slice(1).join('|');i.src=a[0];}"
          "else{var d=document.createElement('div');d.className='cover ph';d.textContent=i.dataset.ph;i.replaceWith(d)}}")
 
 
@@ -87,9 +87,13 @@ def _cover(b: dict) -> str:
     isbn = "".join(c for c in b.get("isbn", "") if c.isdigit())
     fb = ""
     if not cover and isbn:
-        # 書影が無いときは Google Books → 国立国会図書館 の順に試し、どちらも無ければ頭文字の表示にする
-        cover = f"https://books.google.com/books/content?vid=ISBN{isbn}&printsec=frontcover&img=1&zoom=1"
-        fb = f"https://ndlsearch.ndl.go.jp/thumbnail/{isbn}.jpg"
+        # 書影が無いときは Amazon → Google Books → 国立国会図書館 の順に試し、どれも無ければ頭文字の表示にする。
+        # （Google Booksは、書影が無い本に「真っ白な小さい画像」を返すので、最後の手段にとどめる）
+        from .covers import amazon_url, google_url, ndl_url
+        if amazon_url(isbn):
+            cover, fb = amazon_url(isbn), google_url(isbn) + "|" + ndl_url(isbn)
+        else:
+            cover, fb = google_url(isbn), ndl_url(isbn)
     ph = html.escape(b["title"][:1])
     if cover:
         return (f'<img class="cover" src="{html.escape(cover)}" alt="{t}の表紙" loading="lazy" data-ph="{ph}" data-fb="{html.escape(fb)}" '

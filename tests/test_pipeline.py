@@ -293,12 +293,13 @@ class RenderTests(unittest.TestCase):
         self.assertTrue(rakuten_link(GOOD_ISBN).startswith("https://books.rakuten.co.jp/search?sitem="))
         self.assertIn("hb.afl.rakuten.co.jp/hgc/abc123/?pc=", rakuten_link(GOOD_ISBN, "abc123"))
 
-    def test_missing_cover_tries_google_then_ndl_then_placeholder(self):
+    def test_missing_cover_tries_amazon_google_ndl_then_placeholder(self):
         from pipeline.render import render_site
         pick = dict(self.PICK, cover="")
         out = render_site([pick], TODAY)
+        self.assertIn("m.media-amazon.com/images/P/", out)
         self.assertIn("books.google.com/books/content?vid=ISBN", out)
-        self.assertIn('data-fb="https://ndlsearch.ndl.go.jp/thumbnail/', out)
+        self.assertIn("ndlsearch.ndl.go.jp/thumbnail/", out)
         self.assertIn("onerror=", out)
         self.assertIn("function cf(i)", out)
 
@@ -446,7 +447,7 @@ class CoversTest(unittest.TestCase):
 
     def test_good_google_kept_and_none_is_empty(self):
         from pipeline import covers
-        self.assertIn("books.google.com", covers.resolve_cover("9784000235037", lambda u: b"x" * 8000))
+        self.assertIn("books.google.com", covers.resolve_cover("9784000235037", lambda u: b"x" * (8000 if "google" in u else 100)))
         self.assertEqual(covers.resolve_cover("9784000235037", lambda u: b"x" * 100), "")
         def boom(u):
             raise OSError("x")
@@ -523,3 +524,30 @@ class HumanCountTests(unittest.TestCase):
         self.assertEqual(s["views"], 3)
         self.assertEqual(s["raw_views"], 4)
         self.assertEqual(sum(s["clicks"].values()), 1)
+
+
+class CoverTests(unittest.TestCase):
+    def test_isbn10_and_order(self):
+        from pipeline import covers
+        self.assertEqual(covers.isbn13_to_10("9784000235037"), "4000235036")
+        self.assertEqual(covers.isbn13_to_10("9784101010014"), "4101010013")
+        self.assertIsNone(covers.isbn13_to_10("9791234567890"))
+        seen = []
+
+        def get(url):
+            seen.append(url)
+            return b"x" * 5000 if "amazon" in url else b"x" * 100
+        self.assertIn("m.media-amazon.com/images/P/4000235036", covers.resolve_cover("9784000235037", get))
+        self.assertEqual(len(seen), 1)
+
+    def test_falls_through_blank_images(self):
+        from pipeline import covers
+        got = covers.resolve_cover("9784000235037", lambda u: b"x" * 100 if "amazon" in u else b"x" * 9000)
+        self.assertIn("books.google.com", got)
+        self.assertEqual(covers.resolve_cover("9784000235037", lambda u: b""), "")
+
+    def test_render_without_cover_tries_amazon_first(self):
+        from pipeline.render import _cover
+        h = _cover({"title": "題", "isbn": "9784000235037", "cover": ""})
+        self.assertIn("m.media-amazon.com", h)
+        self.assertIn("books.google.com", h)   # data-fb
