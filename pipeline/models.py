@@ -9,6 +9,7 @@ class Candidate:
     source: str           # 収集元の名前（例: 朝の情報番組の公式サイト）
     source_url: str       # 言及の根拠となるURL
     mentioned_on: str     # 言及日 YYYY-MM-DD
+    rank: int = 0         # 収集元のランキング順位（1が最上位。順位がない収集元は0）
 
 
 @dataclass

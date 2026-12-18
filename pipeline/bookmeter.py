@@ -77,7 +77,7 @@ def collect_bookmeter(fetch: Callable[[str], str], today: date,
             continue
     out: list[Candidate] = []
     seen: set[str] = set()
-    for path, title in entries[:limit]:
+    for rank, (path, title) in enumerate(entries[:limit], 1):
         if path in seen:
             continue
         seen.add(path)
@@ -87,5 +87,5 @@ def collect_bookmeter(fetch: Callable[[str], str], today: date,
         except Exception:
             continue
         if isbn:
-            out.append(Candidate(title, isbn, SOURCE, BASE + path, today.isoformat()))
+            out.append(Candidate(title, isbn, SOURCE, BASE + path, today.isoformat(), rank))
     return out

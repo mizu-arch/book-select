@@ -7,7 +7,7 @@ from pathlib import Path
 from pipeline import openbd
 from pipeline.choose import choose
 from pipeline.collect import collect, extract_isbns, extract_titles, isbn13_valid
-from pipeline.models import BookInfo, Candidate
+from pipeline.models import BookInfo, Candidate, Verified
 from pipeline.run_daily import run
 from pipeline.verify import title_matches, verify
 
@@ -551,3 +551,44 @@ class CoverTests(unittest.TestCase):
         h = _cover({"title": "題", "isbn": "9784000235037", "cover": ""})
         self.assertIn("m.media-amazon.com", h)
         self.assertIn("books.google.com", h)   # data-fb
+
+
+class FairChooseTests(unittest.TestCase):
+    @staticmethod
+    def _v(i, pub, rank, isbn=None):
+        isbn = isbn or f"97840{i:07d}"
+        book = BookInfo(isbn, f"本{i}", "著者", pub, "202612", "", "")
+        c = Candidate("", isbn, "読書メーターで話題", f"https://e.com/{i}", TODAY.isoformat(), rank)
+        return Verified(c, book, True, "", ["根拠"])
+
+    def test_publisher_key_groups_kadokawa(self):
+        from pipeline.choose import publisher_key
+        for n in ("KADOKAWA", "角川書店", "角川文庫", "Kadokawa", "富士見書房"):
+            self.assertEqual(publisher_key(n), "kadokawa")
+        self.assertNotEqual(publisher_key("角川春樹事務所"), "kadokawa")
+        self.assertEqual(publisher_key(""), "")
+
+    def test_cap_per_publisher_and_backfill(self):
+        # 上位8位が全部KADOKAWAでも、2冊までにして他社を入れる。他社が足りなければ埋める。
+        vs = [self._v(i, "KADOKAWA", i) for i in range(1, 9)] + [self._v(i, f"出版社{i}", i) for i in range(9, 17)]
+        picks = choose(vs, set(), TODAY)
+        self.assertEqual(len(picks), 8)
+        self.assertEqual(sum(1 for p in picks if p["publisher"] == "KADOKAWA"), 2)
+        only = choose([self._v(i, "KADOKAWA", i) for i in range(1, 6)], set(), TODAY)
+        self.assertEqual(len(only), 5)
+
+    def test_rank_beats_isbn_order(self):
+        # 同じ条件なら順位の高い本が上。ISBNの小さい本が有利にならない。
+        low_isbn = self._v(1, "A社", 30, "9784000000001")
+        high_rank = self._v(2, "B社", 1, "9784999999990")
+        picks = choose([low_isbn, high_rank], set(), TODAY)
+        self.assertEqual(picks[0]["title"], "本2")
+
+    def test_tiebreak_not_by_isbn_prefix(self):
+        # 順位なし・同点のとき、ISBNの小さい順にはならず、日によって並びが変わる。
+        from datetime import date as d
+        vs = [self._v(i, f"社{i}", 0) for i in range(1, 11)]
+        a = [p["isbn"] for p in choose(vs, set(), d(2026, 12, 18))]
+        b = [p["isbn"] for p in choose(vs, set(), d(2026, 12, 19))]
+        self.assertNotEqual(a, sorted(a))
+        self.assertNotEqual(a, b)
