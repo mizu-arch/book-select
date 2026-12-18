@@ -22,8 +22,10 @@ def titles_from_picks(data: Path) -> dict:
     return out
 
 
-def snapshot(log_dir: Path, data: Path, day: date) -> dict:
-    s = ar.summarize(ar.read_lines(log_dir), day)
+def snapshot(log_dir: Path, data: Path, day: date, lines: list | None = None, only_if_seen: bool = False) -> dict:
+    s = ar.summarize(lines if lines is not None else ar.read_lines(log_dir), day)
+    if only_if_seen and not s.get("raw_views") and not s["clicks"]:
+        return {}   # 記録が残っていない日は、すでに保存した数字を消さない
     rec = {"views": s["views"], "visitors": s["visitors"], "sources": dict(s["sources"]),
            "clicks": dict(s["clicks"]), "pages": dict(s["pages"])}
     d = data / "stats"
@@ -126,8 +128,11 @@ def render(history: list, titles: dict, sns: dict | None, sales: list | None, up
 
 def build(log_dir: Path, data: Path, out_dir: Path, today: date, updated: str) -> bool:
     """前日と当日分を集計し直して、ダッシュボードを out_dir に書き出す（公開フォルダの外）。初めて作ったらTrue。"""
+    lines = ar.read_lines(log_dir)
     for d in (today - timedelta(days=1), today):
-        snapshot(log_dir, data, d)
+        snapshot(log_dir, data, d, lines)
+    for i in range(2, 15):   # 数え方を直した分を、記録が残っている過去の日にも反映する
+        snapshot(log_dir, data, today - timedelta(days=i), lines, only_if_seen=True)
 
     def load(name):
         f = data / name

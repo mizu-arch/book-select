@@ -503,3 +503,23 @@ class WeeklyTests(unittest.TestCase):
         self.assertIn("X 1", text)
         self.assertIn("判定しません", text)
         self.assertIn("吾輩は猫である", text)
+
+
+class HumanCountTests(unittest.TestCase):
+    def _ln(self, ip, path, ref="-", ua="Mozilla/5.0", status=200):
+        return f'{ip} - - [19/Dec/2026:10:00:00 +0900] "GET {path} HTTP/1.1" {status} 5 "{ref}" "{ua}"'
+
+    def test_only_humans_counted(self):
+        from pipeline import access_report as ar
+        lines = [
+            self._ln("1.1.1.1", "/"), self._ln("1.1.1.1", "/hero.jpg"),                 # 写真まで読んだ＝人
+            self._ln("2.2.2.2", "/"),                                                      # ページだけ＝巡回
+            self._ln("3.3.3.3", "/book/9784101010014/", ref="https://t.co/x"),            # 参照元あり＝人
+            self._ln("4.4.4.4", "/", ua="Googlebot/2.1"),                                  # 名乗るボット
+            self._ln("5.5.5.5", "/", ), self._ln("5.5.5.5", "/go/9784101010014/"),         # クリックした＝人
+        ]
+        s = ar.summarize(lines, date(2026, 12, 19))
+        self.assertEqual(s["visitors"], 3)
+        self.assertEqual(s["views"], 3)
+        self.assertEqual(s["raw_views"], 4)
+        self.assertEqual(sum(s["clicks"].values()), 1)

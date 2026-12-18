@@ -46,10 +46,10 @@ def source_of(ref: str) -> str:
 
 
 def summarize(lines: list[str], day: date) -> dict:
-    views = 0
-    visitors: set[str] = set()
-    sources: Counter = Counter()
-    pages: Counter = Counter()
+    """その日の訪問を数える。名乗らない巡回プログラムを除くため、人とみなすのは次のどれかだけ。
+    ①トップの写真（/hero.jpg）まで読み込んだ  ②楽天ブックスへのリンクを押した  ③SNS・検索などの参照元から来た。"""
+    pages_ev: list[tuple[str, str, str]] = []   # (ip, path, source)
+    human: set[str] = set()
     clicks: Counter = Counter()
     for ln in lines:
         m = LINE.match(ln)
@@ -63,16 +63,32 @@ def summarize(lines: list[str], day: date) -> dict:
         if when.date() != day or method != "GET" or BOT.search(ua):
             continue
         path = path.split("?")[0]
+        if path == "/hero.jpg" and status in ("200", "206", "304"):
+            human.add(ip)
+            continue
         if path.startswith("/go/") and status == "200":
             clicks[path[4:].strip("/")] += 1
+            human.add(ip)
             continue
         if status != "200" or ASSET.search(path):
+            continue
+        src = source_of(ref)
+        if src != "直接・その他":
+            human.add(ip)
+        pages_ev.append((ip, path, src))
+    visitors: set[str] = set()
+    sources: Counter = Counter()
+    pages: Counter = Counter()
+    views = 0
+    for ip, path, src in pages_ev:
+        if ip not in human:
             continue
         views += 1
         visitors.add(ip)
         pages[path] += 1
-        sources[source_of(ref)] += 1
-    return {"views": views, "visitors": len(visitors), "sources": sources, "pages": pages, "clicks": clicks}
+        sources[src] += 1
+    return {"views": views, "visitors": len(visitors), "sources": sources, "pages": pages, "clicks": clicks,
+            "raw_views": len(pages_ev)}
 
 
 def report_text(s: dict, day: date, titles: dict | None = None) -> str:
