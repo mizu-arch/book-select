@@ -195,12 +195,10 @@ def main() -> int:
         except Exception as e:   # 週報の失敗で本体の処理を止めない
             print("weekly report failed:", e)
     if now_jst.hour >= 8:
+        # Threads APIは閲覧数の取得のみ。拒否されても通知はせず記録だけ残す（毎時の通知が溜まるため）。
         err = sns_stats.update(a.data, dict(os.environ), a.today)
-        alert = a.data / "sns_stats_alert.txt"
-        if err and err != (alert.read_text() if alert.exists() else "") and "未設定" not in err:
-            alert.write_text(err)   # 同じ内容は繰り返し通知しない
-            notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
-            subprocess.run(["sh", str(notify), "BOOK SELECT: " + err.replace('"', "'")], check=False, timeout=60)
+        if err:
+            print("sns_stats:", err)
     if a.site and log_dir.exists():
         try:
             created = dashboard.build(log_dir, a.data, PRIVATE_DIR, now_jst.date(), now_jst.strftime("%m/%d %H:%M"))
@@ -210,13 +208,7 @@ def main() -> int:
                                check=False, timeout=60)
         except Exception as e:
             print("dashboard failed:", e)
-    if picks_path.exists():
-        now = datetime.now(ZoneInfo("Asia/Tokyo"))
-        if social.should_post(a.data / "social_posted.txt", a.today, now.hour):
-            msg = social.run_social(json.loads(picks_path.read_text()), a.today, dict(os.environ))
-            if msg:
-                notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
-                subprocess.run(["sh", str(notify), msg.replace('"', "'")], check=False, timeout=60)
+    # Threadsの投稿は、毎朝の定期実行（Chromeから@bookselect_jpで投稿）が担当する。APIでは投稿しない。
     print(json.dumps(s, ensure_ascii=False))
     return 0 if s["feeds"] else 1   # 収集元が1つも取れなければ異常（通知の対象）
 
