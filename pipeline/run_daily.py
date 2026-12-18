@@ -51,9 +51,19 @@ def run(feeds: dict[str, str], data_dir: Path, today: date, fetch=openbd.default
           "source_url": v.candidate.source_url} for v in verified], ensure_ascii=False, indent=1))
     (out / f"picks{suffix}.json").write_text(json.dumps(picks, ensure_ascii=False, indent=1))
 
+    by_source: dict[str, list[int]] = {}
+    rejected: dict[str, int] = {}
+    for v in verified:
+        row = by_source.setdefault(v.candidate.source, [0, 0])
+        row[0] += 1
+        row[1] += 1 if v.ok else 0
+        if not v.ok:
+            rejected[v.reason or "不明"] = rejected.get(v.reason or "不明", 0) + 1
     summary = {"date": today.isoformat(), "stamp": stamp, "candidates": len(candidates),
                "verified_ok": sum(v.ok for v in verified), "picked": len(picks),
-               "feeds": len(feeds) + (1 if extra else 0)}
+               "feeds": len(feeds) + (1 if extra else 0),
+               "by_source": {k: {"candidates": c, "ok": o} for k, (c, o) in by_source.items()},
+               "rejected": rejected}
     with (data_dir / "log.jsonl").open("a") as f:
         f.write(json.dumps(summary, ensure_ascii=False) + "\n")
     return summary
@@ -71,11 +81,23 @@ def load_feeds(config: Path, fetch=openbd.default_fetch, failures: list | None =
     return feeds
 
 
-def daily_report_text(picks: list[dict], today: date) -> str:
+def daily_report_text(picks: list[dict], today: date, summary: dict | None = None) -> str:
     lines = [f"BOOK SELECT {today.isoformat()} の掲載 {len(picks)}冊", "https://bookselect.jp"]
     for i, b in enumerate(picks, 1):
         who = f"（{b['author']}）" if b.get("author") else ""
         lines.append(f"{i}. {b['title']}{who}")
+    if picks:
+        pubs: dict[str, int] = {}
+        for b in picks:
+            k = b.get("publisher") or "出版社不明"
+            pubs[k] = pubs.get(k, 0) + 1
+        lines.append("出版社: " + "、".join(f"{k}{n}" for k, n in sorted(pubs.items(), key=lambda x: -x[1])))
+    if summary and summary.get("by_source"):
+        lines.append("集めた候補（確認できた数/集めた数）: " + "、".join(
+            f"{k} {v['ok']}/{v['candidates']}" for k, v in summary["by_source"].items()))
+        if summary.get("rejected"):
+            lines.append("確認できなかった理由: " + "、".join(
+                f"{k} {n}件" for k, n in sorted(summary["rejected"].items(), key=lambda x: -x[1])[:3]))
     return "\n".join(lines)
 
 
@@ -152,7 +174,7 @@ def main() -> int:
     picks_path = a.data / a.today.isoformat() / f"picks-{s['stamp']}.json"
     if picks_path.exists() and should_send_report(a.data / "report_sent.txt", a.today,
                                                   datetime.now(ZoneInfo("Asia/Tokyo")).hour):
-        text = daily_report_text(json.loads(picks_path.read_text()), a.today).replace('"', "'")
+        text = daily_report_text(json.loads(picks_path.read_text()), a.today, s).replace('"', "'")
         notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
         subprocess.run(["sh", str(notify), text], check=False, timeout=60)
     now_jst = datetime.now(ZoneInfo("Asia/Tokyo"))

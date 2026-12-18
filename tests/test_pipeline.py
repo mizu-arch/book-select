@@ -592,3 +592,16 @@ class FairChooseTests(unittest.TestCase):
         b = [p["isbn"] for p in choose(vs, set(), d(2026, 12, 19))]
         self.assertNotEqual(a, sorted(a))
         self.assertNotEqual(a, b)
+
+
+class FunnelReportTests(unittest.TestCase):
+    def test_report_shows_publishers_and_funnel(self):
+        from pipeline.run_daily import daily_report_text
+        summ = {"by_source": {"読書メーターで話題": {"candidates": 40, "ok": 31}, "PR TIMES": {"candidates": 5, "ok": 0}},
+                "rejected": {"発売日が古い": 5, "ISBNが見つからない": 9}}
+        out = daily_report_text([{"title": "A", "publisher": "KADOKAWA"}, {"title": "B", "publisher": "KADOKAWA"},
+                                 {"title": "C", "publisher": "岩波書店"}], TODAY, summ)
+        self.assertIn("出版社: KADOKAWA2、岩波書店1", out)
+        self.assertIn("PR TIMES 0/5", out)
+        self.assertIn("ISBNが見つからない 9件", out)
+        self.assertNotIn("集めた候補", daily_report_text([{"title": "A"}], TODAY))
