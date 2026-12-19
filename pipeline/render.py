@@ -298,6 +298,7 @@ def _specials(features: list[dict] | None) -> str:
     if not features:
         return ""
     links = "".join(f'<li><a href="/special/{html.escape(f["slug"])}/">{html.escape(f["title"])}</a></li>' for f in features)
+    links += '<li><a href="/month/">月ごとの話題の本（毎日自動更新）</a></li>'
     return f'<h2 class="sec-t">特集</h2><ul class="alist">{links}</ul>'
 
 
@@ -373,7 +374,7 @@ def archive_page(days: dict[str, list[dict]]) -> str:
             f'<li><a href="/book/{_isbn(b)}/">{html.escape(clean_title(b["title"]))}</a>'
             f'<span class="au">　{html.escape(_sub(b))}</span></li>' for b in books)
         parts.append(f'<h2 class="day">{html.escape(day)}</h2><ul class="alist">{items}</ul>')
-    body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a></nav>'
+    body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a><a href="/month/">月ごとのまとめ</a><a href="/special/">特集</a></nav>'
             f'<h1 class="sec-t" style="margin-top:20px">過去の掲載</h1>'
             f'{"".join(parts) or "<p>まだ掲載はありません。</p>"}{_footer()}</main>')
     return _page("過去の掲載｜BOOK SELECT", "BOOK SELECTがこれまでに取り上げた、話題の本の一覧です。",
@@ -393,13 +394,18 @@ def robots_txt() -> str:
     return "User-agent: *\nAllow: /\nDisallow: /go/\n\nSitemap: https://bookselect.jp/sitemap.xml\n"
 
 
-def sitemap_xml(today: date, books: dict[str, dict] | None = None, features: list[dict] | None = None) -> str:
+def sitemap_xml(today: date, books: dict[str, dict] | None = None, features: list[dict] | None = None,
+                months: list[str] | None = None) -> str:
     urls = [("https://bookselect.jp/", today.isoformat(), "daily"),
             ("https://bookselect.jp/archive/", today.isoformat(), "daily")]
     if features:
         urls.append(("https://bookselect.jp/special/", max(f.get("updated", "") for f in features) or today.isoformat(), "weekly"))
         for f in features:
             urls.append((f"https://bookselect.jp/special/{f['slug']}/", f.get("updated") or today.isoformat(), "weekly"))
+    if months:
+        urls.append(("https://bookselect.jp/month/", today.isoformat(), "daily"))
+        for i, ym in enumerate(months):   # 今月は毎日変わる、過去の月は動かない
+            urls.append((f"https://bookselect.jp/month/{ym}/", today.isoformat() if i == 0 else f"{ym}-28", "daily" if i == 0 else "monthly"))
     for isbn, b in sorted((books or {}).items()):
         urls.append((f"https://bookselect.jp/book/{isbn}/", (b.get("last") or today.isoformat()), "monthly"))
     rows = "".join(f"<url><loc>{u}</loc><lastmod>{m}</lastmod><changefreq>{c}</changefreq></url>" for u, m, c in urls)

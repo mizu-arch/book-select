@@ -825,3 +825,24 @@ class FeatureTests(unittest.TestCase):
         a = feature.page(fs["akutagawa-naoki-history"])
         self.assertIn("受賞作なし", a)
         self.assertIn("/special/akutagawa-naoki-176/", a)
+
+
+class MonthlyTests(unittest.TestCase):
+    def test_by_month_and_pages(self):
+        from pipeline import monthly
+        from pipeline.render import sitemap_xml
+        a = {"isbn": "9784101010014", "title": "吾輩は猫である", "author": "夏目漱石", "evidence": [],
+             "days": ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"]}
+        b = {"isbn": "9784000235037", "title": "こころ", "author": "夏目漱石", "evidence": [], "days": ["2026-12-05"]}
+        m = monthly.by_month({"a": a, "b": b})
+        self.assertEqual(list(m), ["2026-12", "2026-11"])
+        self.assertEqual([(n, x["title"]) for n, x in m["2026-12"]], [(3, "吾輩は猫である"), (1, "こころ")])
+        site = Path(tempfile.mkdtemp())
+        months = monthly.write(site, {"a": a, "b": b})
+        page = (site / "month" / "2026-12" / "index.html").read_text()
+        self.assertIn("2026年12月に話題になった本", page)
+        self.assertIn("1位（3日掲載）", page)
+        self.assertIn("/month/2026-11/", page)
+        self.assertIn("/month/2026-12/", (site / "month" / "index.html").read_text())
+        sm = sitemap_xml(date(2026, 12, 19), {}, None, months)
+        self.assertIn("https://bookselect.jp/month/2026-12/", sm)

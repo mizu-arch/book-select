@@ -19,7 +19,7 @@ from .bookmeter import collect_bookmeter
 from .bookbang import collect_bookbang
 from .choose import choose
 from .collect import BOOK_HINTS, MEDIA_KEYWORDS, collect
-from . import archive, feature, render, weekly
+from . import archive, feature, monthly, render, weekly
 from .render import archive_page, book_page, go_page, render_site, robots_txt, sitemap_xml
 from . import access_report, blurb, covers, dashboard, rakuten, sns_stats, social
 from .resolve import ndl_resolver, resolve_candidates
@@ -190,7 +190,12 @@ def main() -> int:
         except Exception as e:
             print("feature pages failed:", e)
             features = []
-        (a.site / "sitemap.xml").write_text(sitemap_xml(a.today, history, features))
+        try:   # 月ごとのまとめ（失敗しても毎日のページ作りは止めない）
+            months = monthly.write(a.site, history, aff_id)
+        except Exception as e:
+            print("monthly pages failed:", e)
+            months = []
+        (a.site / "sitemap.xml").write_text(sitemap_xml(a.today, history, features, months))
     s["feed_failures"] = failures
     fresh = new_failures(failures, a.data / "feed_alert.json", a.today)
     if fresh:
