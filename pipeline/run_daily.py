@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 from . import openbd
 from .bookmeter import collect_bookmeter
+from .bookbang import collect_bookbang
 from .choose import choose
 from .collect import BOOK_HINTS, MEDIA_KEYWORDS, collect
 from . import archive, weekly
@@ -140,6 +141,7 @@ def main() -> int:
     ap.add_argument("--today", type=date.fromisoformat, default=date.today())
     a = ap.parse_args()
     extra = collect_bookmeter(openbd.default_fetch, a.today)
+    extra += collect_bookbang(openbd.default_fetch, a.today, a.data / "bookbang.json")
     failures: list[str] = []
     s = run(load_feeds(a.config, failures=failures), a.data, a.today, extra=extra,
           resolver=ndl_resolver(openbd.default_fetch),

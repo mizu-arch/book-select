@@ -89,6 +89,8 @@ def _friendly(text: str) -> str:
     if src.startswith("読書メーター"):
         place = f"「話題の本」{rank}位" if rank else "「話題の本」"
         return f"読書メーターの{place}（{md}時点）"
+    if head and head.startswith("評者 "):   # 書評：誰が書いたか
+        return f"{src}で、{head[3:]}が紹介（{md}）"
     if head:
         return f"{src}「{head}」（{md}）"
     return f"{src}で取り上げられました（{md}）"

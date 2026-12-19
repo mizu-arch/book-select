@@ -700,3 +700,47 @@ class WhoMentionedTests(unittest.TestCase):
         self.assertIn("毎日新聞「朝番組で紹介 『吾輩は猫である』」（12月13日）", out)
         self.assertIn("読書メーターの「話題の本」3位（12月13日時点）", out)
         self.assertIn(">毎日新聞で紹介<", out)
+
+
+BB_RSS = """<?xml version="1.0"?><rss version="2.0"><channel>
+<item><title>『東京大学　死を考える教室』堀江宗正著（イースト・プレス）</title><link>https://www.bookbang.jp/review/article/841361</link>
+<pubDate>Fri, 18 Dec 2026 20:20:00 +0000</pubDate></item>
+<item><title>インタビュー</title><link>https://www.bookbang.jp/review/article/9</link><pubDate>Fri, 18 Dec 2026 20:20:00 +0000</pubDate></item>
+</channel></rss>"""
+BB_PAGE = """<article class="box_article article_detail">
+<ul class="categories_list">
+<li><a href="https://www.bookbang.jp/publisher/yomiuri-shimbun">読売新聞</a></li>
+<li>［<a href="/review">レビュー</a>］</li></ul>
+<dt>ISBN</dt>
+<dd>9784101010014</dd>
+<p class="reviewer">
+［レビュアー］
+<a href="https://www.bookbang.jp/reviewer/article/772556">奥野克巳</a>（人類学者・立教大教授）</p>"""
+
+
+class BookBangTests(unittest.TestCase):
+    def test_collect_names_outlet_and_reviewer_and_reads_each_page_once(self):
+        from pipeline.bookbang import collect_bookbang
+        calls = []
+
+        def fetch(url):
+            calls.append(url)
+            if url.endswith("/rss"):
+                return BB_RSS
+            return BB_PAGE if url.endswith("841361") else "<p>インタビュー記事</p>"
+        with tempfile.TemporaryDirectory() as d:
+            cache = Path(d) / "bb.json"
+            cs = collect_bookbang(fetch, date(2026, 12, 19), cache, sleep=lambda s: None)
+            cs2 = collect_bookbang(fetch, date(2026, 12, 19), cache, sleep=lambda s: None)
+        self.assertEqual(len(cs), 1)
+        c = cs[0]
+        self.assertEqual((c.isbn, c.source, c.mentioned_on), (GOOD_ISBN, "読売新聞の書評", "2026-12-19"))
+        self.assertEqual(c.headline, "評者 奥野克巳さん（人類学者・立教大教授）")
+        self.assertEqual(len([u for u in calls if "article" in u]), 2)   # 2回目は読み直さない
+        self.assertEqual(len(cs2), 1)
+        v = verify(c, openbd.lookup([GOOD_ISBN], fake_fetch), date(2026, 12, 19))
+        from pipeline.render import render_site
+        out = render_site([{"isbn": GOOD_ISBN, "title": "t", "author": "", "publisher": "", "cover": "",
+                            "evidence": v.evidence}], date(2026, 12, 19))
+        self.assertIn("読売新聞の書評で、奥野克巳さん（人類学者・立教大教授）が紹介（12月19日）", out)
+        self.assertIn(">読売新聞の書評で紹介<", out)
