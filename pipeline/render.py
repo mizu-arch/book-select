@@ -50,6 +50,9 @@ a:focus-visible,summary:focus-visible{outline:3px solid var(--berry);outline-off
 .bookpage h1{margin:0 0 4px;font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:clamp(24px,4.4vw,38px);line-height:1.35}
 .bookpage .cover{width:100%;box-shadow:0 18px 34px rgba(42,32,54,.25)}
 .day{margin:28px 0 8px;font-weight:800;font-size:17px}.alist{margin:0;padding-left:1.2em}.alist li{margin:4px 0}.alist a{text-decoration:underline}
+li.row{display:flex;gap:12px;align-items:center;list-style:none;padding:10px 0;border-bottom:1px solid var(--line)}
+.row-cover{flex:none;width:46px}.row-cover .cover{width:46px;box-shadow:0 4px 10px rgba(42,32,54,.18)}.row-cover .ph{font-size:17px;aspect-ratio:2/3}
+.row-text{font-size:14px;line-height:1.6}.row-text .au{color:var(--sub);font-size:12.5px}
 .bk h3 a,.today h2 a{color:inherit}
 .foot{margin:40px 0 28px;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
 .meta{margin:4px 0 0;font-size:12.5px;color:var(--sub)}.meta .star{color:#c98a12;letter-spacing:.05em}

@@ -41,13 +41,21 @@ def _item(it: dict, affiliate_id: str) -> str:
 
 
 def _row(it: dict, affiliate_id: str) -> str:
-    """歴代一覧の1行（年・作品・著者・楽天で探す）。表紙は出さず、軽い一覧にする。"""
+    """歴代一覧の1行（表紙・年・作品・著者・楽天で探す）の小さなリンク。"""
     y = f'<span class="au" style="display:inline-block;margin-right:.6em">{html.escape(it.get("year", ""))}</span>'
     if it.get("none"):
-        return f"<li>{y}受賞作なし</li>"
-    url = rakuten_link(f'{it["title"]} {it.get("author", "")}', affiliate_id)
-    return (f'<li>{y}<b>『{html.escape(it["title"])}』</b> {html.escape(it.get("author", ""))}　'
-            f'<a class="more" href="{html.escape(url)}" rel="noopener sponsored nofollow">楽天ブックスで探す</a></li>')
+        return f'<li class="row">{y}受賞作なし</li>'
+    isbn = "".join(c for c in it.get("isbn", "") if c.isdigit())
+    title, author = it["title"], it.get("author", "")
+    if isbn:
+        thumb = _cover({"title": title, "isbn": isbn})
+        link = f'<a class="more" href="/go/{isbn}/" rel="noopener sponsored nofollow">楽天ブックスで見る</a>'
+    else:
+        thumb = f'<div class="cover ph" role="img" aria-label="{html.escape(title)}">{html.escape(title[:1])}</div>'
+        url = rakuten_link(f'{title} {author}', affiliate_id)
+        link = f'<a class="more" href="{html.escape(url)}" rel="noopener sponsored nofollow">楽天ブックスで探す</a>'
+    return (f'<li class="row"><span class="row-cover">{thumb}</span><span class="row-text">{y}'
+            f'<b>『{html.escape(title)}』</b> {html.escape(author)}<br>{link}</span></li>')
 
 
 def _jsonld(f: dict) -> str:
