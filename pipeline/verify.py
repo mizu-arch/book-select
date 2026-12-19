@@ -54,6 +54,9 @@ def verify(
         return Verified(c, book, False, f"言及が{max_age_days}日より古い")
     if c.title and not title_matches(c.title, book.title):
         return Verified(c, book, False, "記事の書名と書誌データの書名が合わない")
-    evidence = [f"{c.source}で言及（{c.mentioned_on}）: {c.source_url}",
+    head = re.sub(r"\s+", " ", c.headline).replace("「", "『").replace("」", "』").strip()[:80]
+    where = f"{c.source}「{head}」" if head else c.source
+    when = f"{c.mentioned_on}・{c.rank}位" if c.rank else c.mentioned_on
+    evidence = [f"{where}で言及（{when}）: {c.source_url}",
                 f"書誌データで確認: {book.title} / {book.publisher}"]
     return Verified(c, book, True, "", evidence)

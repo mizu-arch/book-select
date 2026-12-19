@@ -90,7 +90,7 @@ def collect(feeds: dict[str, str], today: date,
                 continue   # 本の話ではない記事（全業種のフィード対策）
             when = _to_iso(it["date"], today)
             for isbn in extract_isbns(text):
-                out.append(Candidate("", isbn, source, it["link"], when))
+                out.append(Candidate("", isbn, source, it["link"], when, headline=it["title"]))
             for title in extract_titles(text):
-                out.append(Candidate(title, None, source, it["link"], when))
+                out.append(Candidate(title, None, source, it["link"], when, headline=it["title"]))
     return out

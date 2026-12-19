@@ -75,14 +75,22 @@ def rakuten_link(isbn: str, affiliate_id: str = "") -> str:
             f"?pc={urllib.parse.quote(target, safe='')}")
 
 
+_EVID = re.compile(r"(.+?)(?:「(.+)」)?で(?:話題で)?言及（(\d{4})-(\d{2})-(\d{2})(?:・(\d+)位)?）$")
+
+
 def _friendly(text: str) -> str:
-    """『◯◯で言及（2026-12-19）』のような内部向けの書き方を、読む人の言葉にする。"""
-    m = re.match(r"(.+?)で(?:話題で)?言及（(\d{4})-(\d{2})-(\d{2})）$", text)
+    """『◯◯「見出し」で言及（2026-12-19）』のような内部向けの書き方を、読む人の言葉にする。
+    誰が・どの番組や記事で紹介したかが分かるよう、記事の見出しをそのまま見せる。"""
+    m = _EVID.match(text)
     if not m:
         return text
-    src, md = m.group(1), f"{int(m.group(3))}月{int(m.group(4))}日"
+    src, head, rank = m.group(1), m.group(2), m.group(6)
+    md = f"{int(m.group(4))}月{int(m.group(5))}日"
     if src.startswith("読書メーター"):
-        return f"読書メーターで、いま多くの人に読まれています（{md}時点）"
+        place = f"「話題の本」{rank}位" if rank else "「話題の本」"
+        return f"読書メーターの{place}（{md}時点）"
+    if head:
+        return f"{src}「{head}」（{md}）"
     return f"{src}で取り上げられました（{md}）"
 
 
@@ -122,9 +130,16 @@ def _cover(b: dict) -> str:
 
 def _source_name(b: dict) -> str:
     """最初の出典から『◯◯で話題』の見出しを作る。"""
-    first = (b.get("evidence") or [""])[0]
-    m = re.match(r"(.+?)で(?:話題で)?言及", first)
-    return (m.group(1) + "で話題") if m else "話題の一冊"
+    ev = [e for e in b.get("evidence") or [] if not e.startswith("書誌データ")]
+    # 新聞・テレビ・出版社の発表など、読書メーター以外で取り上げられていれば、そちらを先に見せる
+    ev.sort(key=lambda e: e.startswith("読書メーター"))
+    m = _EVID.match((ev or [""])[0].rpartition(": http")[0] or (ev or [""])[0])
+    if not m:
+        return "話題の一冊"
+    src = m.group(1)
+    if src.startswith("読書メーター"):
+        return f"読書メーター「話題の本」{m.group(6)}位" if m.group(6) else "読書メーターで話題"
+    return f"{src}で紹介"
 
 
 def clean_title(t: str) -> str:

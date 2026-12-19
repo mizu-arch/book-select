@@ -10,6 +10,7 @@ class Candidate:
     source_url: str       # 言及の根拠となるURL
     mentioned_on: str     # 言及日 YYYY-MM-DD
     rank: int = 0         # 収集元のランキング順位（1が最上位。順位がない収集元は0）
+    headline: str = ""    # 言及した記事の見出し（誰が・どの番組で紹介したかが分かる。無ければ空）
 
 
 @dataclass

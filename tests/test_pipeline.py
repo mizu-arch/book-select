@@ -296,7 +296,7 @@ class RenderTests(unittest.TestCase):
         out = render_site([pick], TODAY)
         self.assertIn("ファイア・ドーム 上", out)
         self.assertIn("米澤穂信 / KADOKAWA", out)
-        self.assertIn("いま多くの人に読まれています（12月13日時点）", out)
+        self.assertIn("読書メーターの「話題の本」（12月13日時点）", out)
         self.assertNotIn("書誌データで確認", out)
         self.assertNotIn("言及（", out)
 
@@ -684,3 +684,19 @@ class RakutenBlurbTests(unittest.TestCase):
         self.assertIn("あらすじを全部読む", out)
         self.assertNotIn("レビュー2件", render_site([dict(pick, rakuten={"review_count": 2, "review_average": 5.0})], TODAY))
         self.assertIn("出版社による内容紹介", book_page(pick))
+
+
+class WhoMentionedTests(unittest.TestCase):
+    def test_headline_kept_and_shown(self):
+        cs = collect({"毎日新聞": RSS}, TODAY)
+        c = next(c for c in cs if c.isbn == GOOD_ISBN)
+        self.assertEqual(c.headline, "朝番組で紹介 『吾輩は猫である』")
+        v = verify(c, openbd.lookup([GOOD_ISBN], fake_fetch), TODAY)
+        self.assertIn("毎日新聞「朝番組で紹介 『吾輩は猫である』」で言及（2026-12-13）", v.evidence[0])
+        from pipeline.render import render_site
+        out = render_site([{"isbn": GOOD_ISBN, "title": "t", "author": "", "publisher": "", "cover": "",
+                            "evidence": ["読書メーターで話題で言及（2026-12-13・3位）: https://bookmeter.com/b",
+                                         v.evidence[0]]}], TODAY)
+        self.assertIn("毎日新聞「朝番組で紹介 『吾輩は猫である』」（12月13日）", out)
+        self.assertIn("読書メーターの「話題の本」3位（12月13日時点）", out)
+        self.assertIn(">毎日新聞で紹介<", out)
