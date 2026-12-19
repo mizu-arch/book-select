@@ -57,7 +57,7 @@ a:focus-visible,summary:focus-visible{outline:3px solid var(--berry);outline-off
 .syn{margin:12px 0 0;font-size:14px;line-height:1.85}.bk .syn{margin:8px 0 0;font-size:12.5px;line-height:1.7;color:var(--ink)}
 .more{color:var(--berry-d);text-decoration:underline;font-size:12.5px;white-space:nowrap}
 .note{margin:6px 0 40px;font-size:12px;color:var(--sub)}
-@media (max-width:620px){.bookpage{grid-template-columns:110px 1fr;gap:16px}.today{grid-template-columns:110px 1fr;gap:16px;border-radius:20px}.today .cover{box-shadow:0 10px 20px rgba(42,32,54,.25)}.shelf{grid-template-columns:repeat(2,1fr);gap:26px 14px}}
+@media (max-width:620px){.bookpage{grid-template-columns:110px 1fr;gap:16px}.today{grid-template-columns:110px 1fr;gap:16px;border-radius:20px}.today .cover{box-shadow:0 10px 20px rgba(42,32,54,.25)}.today{align-items:start}.today .syn{font-size:13.5px;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}.today .blurb{font-size:15px}.shelf{grid-template-columns:repeat(2,1fr);gap:26px 14px}}
 @media (prefers-reduced-motion:no-preference){.shop{transition:background .15s}}
 """
 
@@ -211,8 +211,8 @@ def _hero(b: dict, affiliate_id: str) -> str:
     blurb = f'<p class="blurb">{html.escape(b["blurb"])}</p>' if b.get("blurb") else ""
     desc = ""
     if b.get("description"):
-        more = f' <a class="more" href="/book/{_isbn(b)}/">あらすじを全部読む</a>' if _isbn(b) and len(b["description"]) > 160 else ""
-        desc = f'<p class="syn">{html.escape(_short(b["description"], 160))}{more}</p>'
+        more = f'<a class="more" href="/book/{_isbn(b)}/">あらすじを全部読む</a>' if _isbn(b) and len(b["description"]) > 160 else ""
+        desc = f'<p class="syn">{html.escape(_short(b["description"], 160))}</p>{more}'
     return (f'<section class="today">{_cover(b)}<div><span class="stamp">今日の一冊</span>'
             f'<h2>{_title_link(b)}</h2><div class="au">{html.escape(_sub(b))}</div>{_meta(b)}{blurb}{desc}'
             f'<div class="quote">{html.escape(_source_name(b))}<small>どこで話題になっているかは、下のリンクから元の記事で確かめられます</small>'
