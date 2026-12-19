@@ -294,7 +294,7 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
     main = f"""<main><section class="ban"><div class="logo" role="img" aria-label="BOOK SELECT"><b>BOOK</b><span>SELECT</span></div><div><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
 <p class="hero-s">いま読者やメディアが話題にしている本を、毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。更新: {today.isoformat()}</p></div></section>
 {body}
-<p class="how">選び方について: PR TIMES・読書メーター・新聞やNHKなどで話題の本を集め、書誌データで実在を確認したものだけを載せています。<a href="/archive/" style="text-decoration:underline">過去の掲載を見る</a></p>
+<p class="how">選び方について: 新聞・雑誌の書評（Book Bang）、読書メーター、PR TIMES、新聞やNHKのニュースなどで話題の本を集め、書誌データで実在を確認したものだけを載せています。<a href="/archive/" style="text-decoration:underline">過去の掲載を見る</a></p>
 <p class="note">トップの写真: Unsplash</p>
 {_footer()}
 </main>"""
