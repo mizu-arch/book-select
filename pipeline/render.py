@@ -11,7 +11,7 @@ import urllib.parse
 from datetime import date
 
 CSS = """
-:root{--paper:#faf8fb;--ink:#2a2036;--sub:#6f6679;--line:#e4dcec;--wash:#ece5f4;--berry:#b83a62;--berry-d:#962c4e}
+:root{--paper:#fdfcfa;--ink:#3a352f;--sub:#7d766c;--line:#eee8df;--wash:#f8f5ef;--berry:#c05073;--berry-d:#a33f5e}
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font-family:"Noto Sans JP",system-ui,sans-serif;line-height:1.8;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}
