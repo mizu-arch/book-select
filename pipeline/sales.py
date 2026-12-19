@@ -69,6 +69,18 @@ def find_files(patterns=DEFAULT_GLOBS) -> list:
     return sorted(files, key=lambda f: f.stat().st_mtime)   # 新しいファイルを後に読んで上書きする
 
 
+def _cleanup(patterns, keep_days: int = 7) -> None:
+    """毎日同じ名前で保存すると「(1)」付きのファイルが増えるので、7日より古いものは消す（中身は sales.json に残っている）。"""
+    import time
+    limit = time.time() - keep_days * 86400
+    for f in find_files(patterns):
+        try:
+            if f.stat().st_mtime < limit:
+                f.unlink()
+        except OSError:
+            continue
+
+
 def update(data: Path, patterns=DEFAULT_GLOBS) -> int:
     """見つかったCSVを sales.json に取り込む。取り込んだ日数を返す（ファイルがなければ0で、何も変えない）。"""
     days: dict = {}
@@ -77,6 +89,7 @@ def update(data: Path, patterns=DEFAULT_GLOBS) -> int:
             days.update(parse_csv(_decode(f.read_bytes())))
         except OSError:
             continue
+    _cleanup(patterns)
     if not days:
         return 0
     path = data / "sales.json"
