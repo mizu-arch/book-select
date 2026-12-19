@@ -62,6 +62,16 @@ li.row{display:flex;gap:12px;align-items:center;list-style:none;padding:10px 0;b
 .note{margin:6px 0 40px;font-size:12px;color:var(--sub)}
 @media (max-width:620px){.bookpage{grid-template-columns:110px 1fr;gap:16px}.today{grid-template-columns:110px 1fr;gap:16px;border-radius:20px}.today .cover{box-shadow:0 10px 20px rgba(42,32,54,.25)}.today{align-items:start}.today .syn{font-size:13.5px;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}.today .blurb{font-size:15px}.shelf{grid-template-columns:repeat(2,1fr);gap:26px 14px}}
 @media (prefers-reduced-motion:no-preference){.shop{transition:background .15s}}
+.promo-chips{margin-top:16px;display:flex;gap:9px;flex-wrap:wrap}
+.promo-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);color:#fff;font-size:12.5px;font-weight:700;padding:7px 15px 7px 13px;border-radius:999px}
+.promo-chip:hover{background:rgba(255,255,255,.3)}
+.promo-chip b{font-weight:400;opacity:.8;margin-right:1px}
+.feat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;margin-top:18px}
+.feat-card{display:block;background:var(--wash);border-radius:18px;padding:18px 20px;border-left:4px solid var(--berry)}
+.feat-card .tag{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:var(--berry);padding:2px 10px;border-radius:999px;margin-bottom:8px}
+.feat-card h3{margin:0 0 6px;font-size:16px;font-weight:800;line-height:1.5}
+.feat-card p{margin:0;font-size:12.5px;color:var(--sub);line-height:1.7}
+.feat-card .go{display:block;margin-top:10px;font-size:12.5px;font-weight:700;color:var(--berry-d)}
 """
 
 
@@ -297,12 +307,44 @@ def _page(title: str, desc: str, canonical: str, body: str, og_title: str = "") 
 """
 
 
+# ホームの一等地（写真の上）に出す特集。無い場合は特集リストの先頭から選ぶ。短い呼びかけの文を添える。
+PROMO_CHIPS = [("akutagawa-naoki-176", "📖", "今読むべき候補作"), ("book-ranking-2026", "🏆", "今年いちばん売れた本")]
+
+
+def _hero_promo(features: list[dict] | None) -> str:
+    """トップのバナー写真の上に出す、特集への小さな案内（スクロールしなくても必ず目に入る場所）。"""
+    if not features:
+        return ""
+    by_slug = {f["slug"]: f for f in features}
+    chosen = [(by_slug[s], icon, label) for s, icon, label in PROMO_CHIPS if s in by_slug]
+    for f in features:   # 決め打ちの2件が無ければ、先頭から2件を出す
+        if len(chosen) >= 2:
+            break
+        if f not in [c[0] for c in chosen]:
+            chosen.append((f, "📚", "特集"))
+    chips = "".join(
+        f'<a class="promo-chip" href="/special/{html.escape(f["slug"])}/" title="{html.escape(f["title"])}">{icon} {html.escape(label)} ›</a>'
+        for f, icon, label in chosen[:2])
+    return f'<div class="promo-chips">{chips}</div>' if chips else ""
+
+
+TAGS = {"akutagawa-naoki-176": "文学賞", "akutagawa-naoki-history": "文学賞", "honya-taisho-2027": "文学賞",
+        "honya-taisho-history": "文学賞", "book-ranking-2026": "ランキング", "gensaku-2027": "映像化原作"}
+
+
 def _specials(features: list[dict] | None) -> str:
     if not features:
         return ""
-    links = "".join(f'<li><a href="/special/{html.escape(f["slug"])}/">{html.escape(f["title"])}</a></li>' for f in features)
-    links += '<li><a href="/month/">月ごとの話題の本（毎日自動更新）</a></li>'
-    return f'<h2 class="sec-t">特集</h2><ul class="alist">{links}</ul>'
+    cards = "".join(
+        f'<a class="feat-card" href="/special/{html.escape(f["slug"])}/">'
+        f'<span class="tag">{html.escape(TAGS.get(f["slug"], "特集"))}</span>'
+        f'<h3>{html.escape(f["title"])}</h3><p>{html.escape(_short(f.get("lead", ""), 60))}</p>'
+        f'<span class="go">くわしく見る ›</span></a>'
+        for f in features)
+    cards += ('<a class="feat-card" href="/month/"><span class="tag">自動更新</span>'
+              '<h3>月ごとの話題の本</h3><p>この1か月でよく取り上げられた本を、月ごとにまとめています。</p>'
+              '<span class="go">くわしく見る ›</span></a>')
+    return f'<h2 class="sec-t">特集</h2><div class="feat-grid">{cards}</div>'
 
 
 def render_site(picks: list[dict], today: date, affiliate_id: str = "", features: list[dict] | None = None) -> str:
@@ -314,8 +356,8 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "", features
         body = top + more
     else:
         body = '<p class="hero-s">本日の掲載はありません。</p>'
-    main = f"""<main><section class="ban"><div class="logo" role="img" aria-label="BOOK SELECT"><b>BOOK</b><span>SELECT</span></div><div><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
-<p class="hero-s">いま読者やメディアが話題にしている本を、毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。更新: {today.isoformat()}</p></div></section>
+    main = f"""<main><nav class="nav" style="margin-bottom:10px"><a href="/special/">特集</a><a href="/month/">月ごとのまとめ</a><a href="/archive/">過去の掲載</a></nav><section class="ban"><div class="logo" role="img" aria-label="BOOK SELECT"><b>BOOK</b><span>SELECT</span></div><div><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
+<p class="hero-s">いま読者やメディアが話題にしている本を、毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。更新: {today.isoformat()}</p>{_hero_promo(features)}</div></section>
 {body}
 {_specials(features)}
 <p class="how">選び方について: 新聞・雑誌の書評（Book Bang）、読書メーター、PR TIMES、新聞やNHKのニュースなどで話題の本を集め、書誌データで実在を確認したものだけを載せています。<a href="/archive/" style="text-decoration:underline">過去の掲載を見る</a></p>
