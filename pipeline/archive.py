@@ -37,7 +37,7 @@ def load_history(data_dir: Path) -> dict[str, dict]:
                 cur["evidence"] = []
                 books[isbn] = cur
             else:   # 新しい日の情報で、表紙・紹介文を埋める（あるものは消さない）
-                for k in ("cover", "description", "title", "author", "publisher"):
+                for k in ("cover", "description", "title", "author", "publisher", "rakuten", "blurb"):
                     if b.get(k):
                         cur[k] = b[k]
             if day_dir.name not in cur["days"]:

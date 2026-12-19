@@ -52,6 +52,10 @@ a:focus-visible,summary:focus-visible{outline:3px solid var(--berry);outline-off
 .day{margin:28px 0 8px;font-weight:800;font-size:17px}.alist{margin:0;padding-left:1.2em}.alist li{margin:4px 0}.alist a{text-decoration:underline}
 .bk h3 a,.today h2 a{color:inherit}
 .foot{margin:40px 0 28px;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
+.meta{margin:4px 0 0;font-size:12.5px;color:var(--sub)}.meta .star{color:#c98a12;letter-spacing:.05em}
+.blurb{margin:16px 0 0;font-size:clamp(16px,2.2vw,19px);font-weight:700;line-height:1.6}
+.syn{margin:12px 0 0;font-size:14px;line-height:1.85}.bk .syn{margin:8px 0 0;font-size:12.5px;line-height:1.7;color:var(--ink)}
+.more{color:var(--berry-d);text-decoration:underline;font-size:12.5px;white-space:nowrap}
 .note{margin:6px 0 40px;font-size:12px;color:var(--sub)}
 @media (max-width:620px){.bookpage{grid-template-columns:110px 1fr;gap:16px}.today{grid-template-columns:110px 1fr;gap:16px;border-radius:20px}.today .cover{box-shadow:0 10px 20px rgba(42,32,54,.25)}.shelf{grid-template-columns:repeat(2,1fr);gap:26px 14px}}
 @media (prefers-reduced-motion:no-preference){.shop{transition:background .15s}}
@@ -164,12 +168,45 @@ def _title_link(b: dict) -> str:
     return f'<a href="/book/{isbn}/">{t}</a>' if isbn else t
 
 
+def _short(text: str, n: int) -> str:
+    """あらすじをn文字で切る。文の切れ目があればそこで止め、途中なら「…」を付ける。"""
+    t = re.sub(r"\s+", " ", text or "").strip()
+    if len(t) <= n:
+        return t
+    cut = t[:n]
+    end = max(cut.rfind("。"), cut.rfind("！"), cut.rfind("？"))
+    return cut[:end + 1] if end >= n * 0.5 else cut.rstrip("、。 ") + "…"
+
+
+def _stars(avg: float) -> str:
+    full = int(avg + 0.5)
+    return "★" * full + "☆" * (5 - full)
+
+
+def _meta(b: dict) -> str:
+    """判型・発売日・読者の評価を1行で。楽天のデータが無ければ出さない。"""
+    r = b.get("rakuten") or {}
+    parts = []
+    if r.get("size"):
+        parts.append(html.escape(r["size"]))
+    if r.get("sales_date"):
+        parts.append(html.escape(re.sub(r"(頃|以降)$", "", r["sales_date"])) + "発売")
+    if r.get("review_count", 0) >= 3 and r.get("review_average"):
+        parts.append(f'<span class="star" aria-hidden="true">{_stars(r["review_average"])}</span> '
+                     f'{r["review_average"]:.1f}（楽天ブックスのレビュー{r["review_count"]}件）')
+    return f'<p class="meta">{" ｜ ".join(parts)}</p>' if parts else ""
+
+
 def _hero(b: dict, affiliate_id: str) -> str:
     t = html.escape(b["title"])
     why = "".join(_evidence_li(e) for e in b.get("evidence", []))
-    desc = f'<p>{html.escape(b["description"][:140])}</p>' if b.get("description") else ""
+    blurb = f'<p class="blurb">{html.escape(b["blurb"])}</p>' if b.get("blurb") else ""
+    desc = ""
+    if b.get("description"):
+        more = f' <a class="more" href="/book/{_isbn(b)}/">あらすじを全部読む</a>' if _isbn(b) and len(b["description"]) > 160 else ""
+        desc = f'<p class="syn">{html.escape(_short(b["description"], 160))}{more}</p>'
     return (f'<section class="today">{_cover(b)}<div><span class="stamp">今日の一冊</span>'
-            f'<h2>{_title_link(b)}</h2><div class="au">{html.escape(_sub(b))}</div>{desc}'
+            f'<h2>{_title_link(b)}</h2><div class="au">{html.escape(_sub(b))}</div>{_meta(b)}{blurb}{desc}'
             f'<div class="quote">{html.escape(_source_name(b))}<small>どこで話題になっているかは、下のリンクから元の記事で確かめられます</small>'
             f'<ul class="srcs" style="margin:6px 0 0;padding-left:1.2em;font-size:12.5px">{why}</ul></div>'
             f'{_shop(b, affiliate_id)}</div></section>')
@@ -180,8 +217,9 @@ def _card(b: dict, affiliate_id: str) -> str:
     why = "".join(_evidence_li(e) for e in b.get("evidence", []))
     return (f'<article class="bk">{_cover(b)}<div class="shelf-line"></div>'
             f'<span class="badge">{html.escape(_source_name(b))}</span>'
-            f'<h3>{_title_link(b)}</h3><div class="au">{html.escape(_sub(b))}</div>'
-            f'<details><summary>どこで話題？</summary><ul>{why}</ul></details>'
+            f'<h3>{_title_link(b)}</h3><div class="au">{html.escape(_sub(b))}</div>{_meta(b)}'
+            + (f'<p class="syn">{html.escape(_short(b["description"], 70))}</p>' if b.get("description") else "")
+            + f'<details><summary>どこで話題？</summary><ul>{why}</ul></details>'
             f'{_shop(b, affiliate_id)}</article>')
 
 
@@ -246,7 +284,9 @@ def book_page(b: dict, affiliate_id: str = "") -> str:
     isbn = _isbn(b)
     title = b["title"]
     why = "".join(_evidence_li(e) for e in b.get("evidence", []))
-    desc = f'<p>{html.escape(b["description"][:200])}</p>' if b.get("description") else ""
+    blurb = f'<p class="blurb">{html.escape(b["blurb"])}</p>' if b.get("blurb") else ""
+    desc = (f'<p class="syn">{html.escape(_short(b["description"], 600))}</p>'
+            '<p class="meta">あらすじは出版社による内容紹介です</p>') if b.get("description") else ""
     when = ""
     if b.get("days"):
         when = (f'<p class="au">BOOK SELECTで話題として取り上げた日: {html.escape(b["days"][0])}'
@@ -254,7 +294,7 @@ def book_page(b: dict, affiliate_id: str = "") -> str:
     sub = _sub(b)
     body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a><a href="/archive/">過去の掲載</a></nav>'
             f'<section class="bookpage">{_cover(b)}<div><span class="badge">{html.escape(_source_name(b))}</span>'
-            f'<h1>{html.escape(title)}</h1><div class="au">{html.escape(sub)}</div>{desc}{when}'
+            f'<h1>{html.escape(title)}</h1><div class="au">{html.escape(sub)}</div>{_meta(b)}{blurb}{desc}{when}'
             f'<div class="quote">なぜ話題なのか<small>下のリンクから元の記事で確かめられます</small>'
             f'<ul style="margin:6px 0 0;padding-left:1.2em;font-size:12.5px">{why}</ul></div>'
             f'{_shop(b, affiliate_id)}</div></section>{_footer()}</main>')

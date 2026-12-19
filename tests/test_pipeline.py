@@ -617,3 +617,70 @@ class FunnelReportTests(unittest.TestCase):
         self.assertIn("PR TIMES 0/5", out)
         self.assertIn("ISBNが見つからない 9件", out)
         self.assertNotIn("集めた候補", daily_report_text([{"title": "A"}], TODAY))
+
+
+class RakutenBlurbTests(unittest.TestCase):
+    BODY = json.dumps({"Items": [{"itemCaption": "火災で閉ざされた街で、少女が真実を探す長編。", "reviewCount": 12,
+                                  "reviewAverage": "4.33", "size": "2", "salesDate": "2026年11月27日"}]})
+
+    def test_parse_and_enrich_uses_cache_once_a_day(self):
+        from pipeline import rakuten
+        calls = []
+
+        def fetch(url, headers):
+            calls.append((url, headers))
+            return self.BODY
+        with tempfile.TemporaryDirectory() as d:
+            cache = Path(d) / "c.json"
+            picks = [{"isbn": GOOD_ISBN, "description": ""}]
+            env = {"RAKUTEN_APP_ID": "a", "RAKUTEN_ACCESS_KEY": "k"}
+            self.assertEqual(rakuten.enrich(picks, env, cache, TODAY, fetch, delay=0), 1)
+            rakuten.enrich([{"isbn": GOOD_ISBN}], env, cache, TODAY, fetch, delay=0)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][1], {"accessKey": "k"})
+        r = picks[0]["rakuten"]
+        self.assertEqual((r["size"], r["review_count"], r["review_average"]), ("文庫", 12, 4.3))
+        self.assertTrue(picks[0]["description"].startswith("火災で"))
+
+    def test_no_keys_means_no_calls(self):
+        from pipeline import rakuten
+        with tempfile.TemporaryDirectory() as d:
+            n = rakuten.enrich([{"isbn": GOOD_ISBN}], {}, Path(d) / "c.json", TODAY,
+                               lambda u, h: self.fail("called"), delay=0)
+        self.assertEqual(n, 0)
+
+    def test_blurb_rules_and_saved_once(self):
+        from pipeline import blurb
+        self.assertEqual(blurb.clean("「静かな夜に、ゆっくり読みたい一冊です。」"), "静かな夜に、ゆっくり読みたい一冊です。")
+        self.assertEqual(blurb.clean("涙が止まらない！"), "")
+        self.assertEqual(blurb.clean("あ" * 60), "")
+        calls = []
+
+        def gen(title, caption):
+            calls.append(title)
+            return "静かな夜に、ゆっくり読みたい一冊です。"
+        cap = "あらすじ" * 15
+        with tempfile.TemporaryDirectory() as d:
+            store = Path(d) / "b.json"
+            p = {"isbn": GOOD_ISBN, "title": "t", "rakuten": {"caption": cap}}
+            env = {"ANTHROPIC_API_KEY": "x"}
+            blurb.add_blurb(p, env, store, gen)
+            p2 = {"isbn": GOOD_ISBN, "title": "t", "rakuten": {"caption": cap}}
+            blurb.add_blurb(p2, env, store, gen)
+            self.assertEqual(blurb.add_blurb({"isbn": "9784000000000", "title": "u"}, env, store, gen), "")
+        self.assertEqual(calls, ["t"])
+        self.assertEqual(p2["blurb"], "静かな夜に、ゆっくり読みたい一冊です。")
+
+    def test_render_shows_meta_blurb_and_synopsis(self):
+        from pipeline.render import book_page, render_site
+        pick = {"isbn": GOOD_ISBN, "title": "本", "author": "a", "publisher": "p", "cover": "",
+                "description": "あらすじ。" * 50, "blurb": "静かな夜に。",
+                "rakuten": {"size": "文庫", "sales_date": "2026年11月27日", "review_count": 12, "review_average": 4.3},
+                "evidence": []}
+        out = render_site([pick, dict(pick, blurb="")], TODAY)
+        self.assertIn("文庫 ｜ 2026年11月27日発売", out)
+        self.assertIn("4.3（楽天ブックスのレビュー12件）", out)
+        self.assertIn('class="blurb">静かな夜に。', out)
+        self.assertIn("あらすじを全部読む", out)
+        self.assertNotIn("レビュー2件", render_site([dict(pick, rakuten={"review_count": 2, "review_average": 5.0})], TODAY))
+        self.assertIn("出版社による内容紹介", book_page(pick))
