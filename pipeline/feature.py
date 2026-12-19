@@ -42,7 +42,7 @@ def _item(it: dict, affiliate_id: str) -> str:
 
 def _row(it: dict, affiliate_id: str) -> str:
     """歴代一覧の1行（年・作品・著者・楽天で探す）。表紙は出さず、軽い一覧にする。"""
-    y = f'<span class="au" style="display:inline-block;min-width:11em">{html.escape(it.get("year", ""))}</span>'
+    y = f'<span class="au" style="display:inline-block;margin-right:.6em">{html.escape(it.get("year", ""))}</span>'
     if it.get("none"):
         return f"<li>{y}受賞作なし</li>"
     url = rakuten_link(f'{it["title"]} {it.get("author", "")}', affiliate_id)
