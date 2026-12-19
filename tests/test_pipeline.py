@@ -846,3 +846,29 @@ class MonthlyTests(unittest.TestCase):
         self.assertIn("/month/2026-12/", (site / "month" / "index.html").read_text())
         sm = sitemap_xml(date(2026, 12, 19), {}, None, months)
         self.assertIn("https://bookselect.jp/month/2026-12/", sm)
+
+
+class SalesImportTest(unittest.TestCase):
+    CSV = '"期間別成果: 2026.12"\r\n\r\n発生日,成果報酬,クリック数,売上件数,売上金額\r\n合計,48,30,2,"1,980"\r\n2026-12-18,0,12,0,0\r\n2026-12-19,48,18,2,"1,980"\r\n'
+
+    def test_parse_and_merge(self):
+        from pipeline import sales
+        rows = sales.parse_csv(self.CSV)
+        self.assertEqual(sorted(rows), ["2026-12-18", "2026-12-19"])
+        self.assertEqual(rows["2026-12-19"], {"date": "2026-12-19", "reward": 48, "clicks": 18, "orders": 2, "amount": 1980})
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            (d / "sales.json").write_text(json.dumps([{"date": "2026-11-30", "orders": 1, "amount": 500, "reward": 10},
+                                                      {"date": "2026-12-19", "orders": 0, "amount": 0, "reward": 0}]))
+            (d / "dl").mkdir()
+            (d / "dl" / "bookselect-rakuten-2026-12.csv").write_text(self.CSV, encoding="cp932")
+            self.assertEqual(sales.update(d, (str(d / "dl" / "bookselect-rakuten-*.csv"),)), 2)
+            got = json.loads((d / "sales.json").read_text())
+            self.assertEqual([r["date"] for r in got], ["2026-11-30", "2026-12-18", "2026-12-19"])
+            self.assertEqual(got[-1]["amount"], 1980)
+
+    def test_no_files_changes_nothing(self):
+        from pipeline import sales
+        with tempfile.TemporaryDirectory() as t:
+            self.assertEqual(sales.update(Path(t), (t + "/none-*.csv",)), 0)
+            self.assertFalse((Path(t) / "sales.json").exists())

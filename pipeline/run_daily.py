@@ -21,7 +21,7 @@ from .choose import choose
 from .collect import BOOK_HINTS, MEDIA_KEYWORDS, collect
 from . import archive, feature, monthly, render, weekly
 from .render import archive_page, book_page, go_page, render_site, robots_txt, sitemap_xml
-from . import access_report, blurb, covers, dashboard, rakuten, sns_stats, social
+from . import access_report, blurb, covers, dashboard, rakuten, sales, sns_stats, social
 from .resolve import ndl_resolver, resolve_candidates
 from .verify import verify
 
@@ -230,6 +230,17 @@ def main() -> int:
         err = sns_stats.update(a.data, dict(os.environ), a.today)
         if err:
             print("sns_stats:", err)
+    try:   # 楽天アフィリエイトの成果CSV（毎朝Chromeで保存）をダッシュボード用に取り込む
+        first = not (a.data / "sales.json").exists()
+        n = sales.update(a.data)
+        if n:
+            print("sales: imported", n, "days")
+            if first:
+                notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
+                subprocess.run(["sh", str(notify), f"BOOK SELECT: 楽天アフィリエイトの成果の取り込みを始めました（{n}日分）。ダッシュボードの「販売実績と売上」に表示されます。"],
+                               check=False, timeout=60)
+    except Exception as e:
+        print("sales import failed:", e)
     if a.site and log_dir.exists():
         try:
             created = dashboard.build(log_dir, a.data, PRIVATE_DIR, now_jst.date(), now_jst.strftime("%m/%d %H:%M"))
