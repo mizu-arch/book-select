@@ -620,7 +620,7 @@ class FunnelReportTests(unittest.TestCase):
 
 
 class RakutenBlurbTests(unittest.TestCase):
-    BODY = json.dumps({"Items": [{"itemCaption": "火災で閉ざされた街で、少女が真実を探す長編。", "reviewCount": 12,
+    BODY = json.dumps({"Items": [{"itemCaption": "火災で閉ざされた街で、少女が真実を探す長編。読み終えたあと、窓の外の景色が少し違って見える物語。", "reviewCount": 12,
                                   "reviewAverage": "4.33", "size": "2", "salesDate": "2026年11月27日"}]})
 
     def test_parse_and_enrich_uses_cache_once_a_day(self):
@@ -678,7 +678,7 @@ class RakutenBlurbTests(unittest.TestCase):
                 "rakuten": {"size": "文庫", "sales_date": "2026年11月27日", "review_count": 12, "review_average": 4.3},
                 "evidence": []}
         out = render_site([pick, dict(pick, blurb="")], TODAY)
-        self.assertIn("文庫 ｜ 2026年11月27日発売", out)
+        self.assertIn("文庫 ｜ 2026年11月発売", out)
         self.assertIn("4.3（楽天ブックスのレビュー12件）", out)
         self.assertIn('class="blurb">静かな夜に。', out)
         self.assertIn("あらすじを全部読む", out)

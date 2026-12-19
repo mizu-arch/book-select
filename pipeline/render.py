@@ -183,17 +183,25 @@ def _stars(avg: float) -> str:
     return "★" * full + "☆" * (5 - full)
 
 
-def _meta(b: dict) -> str:
-    """判型・発売日・読者の評価を1行で。楽天のデータが無ければ出さない。"""
+def _month(sales_date: str) -> str:
+    """『2026年11月27日頃』→『2026年11月』。形が違えばそのまま返す。"""
+    m = re.match(r"(\d{4})年(\d{1,2})月", sales_date or "")
+    return f"{m.group(1)}年{int(m.group(2))}月" if m else re.sub(r"(頃|以降)$", "", sales_date or "")
+
+
+def _meta(b: dict, short: bool = False) -> str:
+    """判型・発売月・読者の評価を1行で。楽天のデータが無ければ出さない。short は一覧の小さいカード用。"""
     r = b.get("rakuten") or {}
     parts = []
     if r.get("size"):
         parts.append(html.escape(r["size"]))
     if r.get("sales_date"):
-        parts.append(html.escape(re.sub(r"(頃|以降)$", "", r["sales_date"])) + "発売")
+        parts.append(html.escape(_month(r["sales_date"])) + "発売")
     if r.get("review_count", 0) >= 3 and r.get("review_average"):
+        n = f'{r["review_count"]:,}'
+        tail = f"（{n}件）" if short else f"（楽天ブックスのレビュー{n}件）"
         parts.append(f'<span class="star" aria-hidden="true">{_stars(r["review_average"])}</span> '
-                     f'{r["review_average"]:.1f}（楽天ブックスのレビュー{r["review_count"]}件）')
+                     f'{r["review_average"]:.1f}{tail}')
     return f'<p class="meta">{" ｜ ".join(parts)}</p>' if parts else ""
 
 
@@ -217,7 +225,7 @@ def _card(b: dict, affiliate_id: str) -> str:
     why = "".join(_evidence_li(e) for e in b.get("evidence", []))
     return (f'<article class="bk">{_cover(b)}<div class="shelf-line"></div>'
             f'<span class="badge">{html.escape(_source_name(b))}</span>'
-            f'<h3>{_title_link(b)}</h3><div class="au">{html.escape(_sub(b))}</div>{_meta(b)}'
+            f'<h3>{_title_link(b)}</h3><div class="au">{html.escape(_sub(b))}</div>{_meta(b, short=True)}'
             + (f'<p class="syn">{html.escape(_short(b["description"], 70))}</p>' if b.get("description") else "")
             + f'<details><summary>どこで話題？</summary><ul>{why}</ul></details>'
             f'{_shop(b, affiliate_id)}</article>')

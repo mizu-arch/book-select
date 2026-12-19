@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 import json
+import re
 import time
 import urllib.parse
 import urllib.request
@@ -25,6 +26,18 @@ def default_fetch(url: str, headers: dict) -> str:
         return r.read().decode("utf-8")
 
 
+_CUT = re.compile(r"第[1１一]話|第[1１一]部|第[1１一]章|【?目次】?|◆?著者プロフィール|◆著者|ーーー|-{3,}")
+
+
+def clean_caption(text: str) -> str:
+    """あらすじだけを残す。目次・著者紹介・あとがき抜粋などの後ろ側と、頭の【宣伝の囲み】を外す。"""
+    t = re.sub(r"\s+", " ", text or "").strip()
+    t = re.sub(r"^【[^】]{0,80}】\s*", "", t)
+    m = _CUT.search(t, 40)
+    t = (t[:m.start()] if m else t).strip()
+    return t if len(t) >= 30 else ""   # 「更新日：…」のような中身の無いものは使わない
+
+
 def parse(body: str) -> dict | None:
     """検索結果の1件目を、サイトで使う形にする。見つからなければNone。"""
     items = (json.loads(body) or {}).get("Items") or []
@@ -36,7 +49,7 @@ def parse(body: str) -> dict | None:
     except ValueError:
         avg = 0.0
     return {
-        "caption": (it.get("itemCaption") or "").strip(),
+        "caption": clean_caption(it.get("itemCaption") or ""),
         "review_count": int(it.get("reviewCount") or 0),
         "review_average": round(avg, 1),
         "size": SIZES.get(str(it.get("size") or ""), ""),
