@@ -209,9 +209,10 @@ def _month(sales_date: str) -> str:
 def _meta(b: dict, short: bool = False) -> str:
     """判型・発売月・読者の評価を1行で。楽天のデータが無ければ出さない。short は一覧の小さいカード用。"""
     r = b.get("rakuten") or {}
+    m = b.get("bookmeter") or {}
     parts = []
-    if r.get("size"):
-        parts.append(html.escape(r["size"]))
+    if r.get("size") or m.get("binding"):
+        parts.append(html.escape(r.get("size") or m["binding"]))
     if r.get("sales_date"):
         parts.append(html.escape(_month(r["sales_date"])) + "発売")
     if r.get("review_count", 0) >= 3 and r.get("review_average"):
@@ -219,6 +220,10 @@ def _meta(b: dict, short: bool = False) -> str:
         tail = f"（{n}件）" if short else f"（楽天ブックスのレビュー{n}件）"
         parts.append(f'<span class="star" aria-hidden="true">{_stars(r["review_average"])}</span> '
                      f'{r["review_average"]:.1f}{tail}')
+    if m.get("pages") and not short:
+        parts.append(f'{m["pages"]}ページ')
+    if m.get("registrations", 0) >= 100:
+        parts.append(f'読書メーター登録{m["registrations"]:,}人' if not short else f'登録{m["registrations"]:,}人')
     return f'<p class="meta">{" ｜ ".join(parts)}</p>' if parts else ""
 
 
@@ -311,7 +316,7 @@ def book_page(b: dict, affiliate_id: str = "") -> str:
     why = "".join(_evidence_li(e) for e in b.get("evidence", []))
     blurb = f'<p class="blurb">{html.escape(b["blurb"])}</p>' if b.get("blurb") else ""
     desc = (f'<p class="syn">{html.escape(_short(b["description"], 600))}</p>'
-            '<p class="meta">あらすじは出版社による内容紹介です</p>') if b.get("description") else ""
+            '<p class="meta">あらすじは出版社による内容紹介です（読書メーター・楽天ブックスより）</p>') if b.get("description") else ""
     when = ""
     if b.get("days"):
         when = (f'<p class="au">BOOK SELECTで話題として取り上げた日: {html.escape(b["days"][0])}'

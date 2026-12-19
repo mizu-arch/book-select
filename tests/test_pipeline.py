@@ -744,3 +744,33 @@ class BookBangTests(unittest.TestCase):
                             "evidence": v.evidence}], date(2026, 12, 19))
         self.assertIn("読売新聞の書評で、奥野克巳さん（人類学者・立教大教授）が紹介（12月19日）", out)
         self.assertIn(">読売新聞の書評で紹介<", out)
+
+
+BM_BOOK = ('<div class="current-book-detail"><p class="current-book-detail__binding-name">形式：文庫</p></div>'
+           '<a href="https://www.amazon.co.jp/dp/4101010013">x</a>'
+           '<dl class="bm-details-side"><dt class="bm-details-side__title">登録数</dt><dd class="bm-details-side__item">'
+           '<span class="span bm-details-side__pickup">20180</span><span class="bm-details-side__unit">登録</span></dd>'
+           '<dt class="bm-details-side__title">ページ数</dt><dd class="bm-details-side__item"><span>306</span>'
+           '<span class="bm-details-side__unit">ページ</span></dd><dt>あらすじ</dt><dd><div class="toggle-text">'
+           '<div class="book-summary__default"><p>1度限りの大トリック!<br>劇中の殺人は真実か?</p></div></div></dd></dl>')
+
+
+class BookmeterDetailsTests(unittest.TestCase):
+    def test_details_parsed_and_shown(self):
+        from pipeline.bookmeter import collect_bookmeter, parse_book_details
+        d = parse_book_details(BM_BOOK)
+        self.assertEqual(d, {"summary": "1度限りの大トリック! 劇中の殺人は真実か?", "registrations": 20180,
+                             "pages": 306, "binding": "文庫"})
+        details = {}
+        pages = {"https://bookmeter.com/": '話題の本<a href="/books/1">吾輩は猫である</a>', "https://bookmeter.com/books/1": BM_BOOK}
+        collect_bookmeter(lambda u: pages[u], TODAY, sleep=lambda s: None, details=details)
+        self.assertIn(GOOD_ISBN, details)
+        with tempfile.TemporaryDirectory() as dd:
+            (Path(dd) / "bookmeter-details.json").write_text(json.dumps(details, ensure_ascii=False))
+            cand = Candidate("吾輩は猫である", GOOD_ISBN, "読書メーターで話題", "https://bookmeter.com/books/1", "2026-12-14", 1)
+            run({}, Path(dd), TODAY, fetch=fake_fetch, extra=[cand])
+            picks = json.loads(next((Path(dd) / "2026-12-14").glob("picks*.json")).read_text())
+        self.assertEqual(picks[0]["description"], "1度限りの大トリック! 劇中の殺人は真実か?")
+        from pipeline.render import render_site
+        out = render_site(picks, TODAY)
+        self.assertIn("文庫 ｜ 306ページ ｜ 読書メーター登録20,180人", out)

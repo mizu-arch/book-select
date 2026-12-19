@@ -42,6 +42,14 @@ def run(feeds: dict[str, str], data_dir: Path, today: date, fetch=openbd.default
     for b in picks:   # 白紙の書影を避ける（書影が取れた本は上書きしない）
         if not b.get("cover") and b.get("isbn"):
             b["cover"] = covers.resolve_cover(b["isbn"], cover_get)
+    bm_file = data_dir / "bookmeter-details.json"
+    bm = json.loads(bm_file.read_text()) if bm_file.exists() else {}
+    for b in picks:   # 読書メーターの本のページから取ったあらすじ・登録数・ページ数
+        d = bm.get(b.get("isbn", ""))
+        if d:
+            b["bookmeter"] = {k: d[k] for k in ("registrations", "pages", "binding")}
+            if not b.get("description") and d.get("summary"):
+                b["description"] = d["summary"]
     if env is not None and picks:   # あらすじ・評価（楽天）と、今日の一冊のひとこと紹介
         rakuten.enrich(picks, env, data_dir / "rakuten-cache.json", today)
         blurb.add_blurb(picks[0], env, data_dir / "blurbs.json")
@@ -140,7 +148,11 @@ def main() -> int:
     ap.add_argument("--site-config", type=Path, default=Path("config/site.json"))
     ap.add_argument("--today", type=date.fromisoformat, default=date.today())
     a = ap.parse_args()
-    extra = collect_bookmeter(openbd.default_fetch, a.today)
+    bm_details: dict = {}
+    extra = collect_bookmeter(openbd.default_fetch, a.today, details=bm_details)
+    if bm_details:   # あらすじ・登録数など。毎時の実行で使えるよう残す
+        a.data.mkdir(parents=True, exist_ok=True)
+        (a.data / "bookmeter-details.json").write_text(json.dumps(bm_details, ensure_ascii=False))
     extra += collect_bookbang(openbd.default_fetch, a.today, a.data / "bookbang.json")
     failures: list[str] = []
     s = run(load_feeds(a.config, failures=failures), a.data, a.today, extra=extra,

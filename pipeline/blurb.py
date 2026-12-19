@@ -52,7 +52,7 @@ def clean(text: str) -> str:
 def add_blurb(pick: dict, env: dict, store: Path, generate: Generate = default_generate) -> str:
     """先頭の本に blurb を付ける。付けた文（無ければ空文字）を返す。"""
     isbn = "".join(c for c in pick.get("isbn", "") if c.isdigit())
-    caption = (pick.get("rakuten") or {}).get("caption") or ""
+    caption = (pick.get("rakuten") or {}).get("caption") or pick.get("description") or ""
     saved = json.loads(store.read_text()) if store.exists() else {}
     if isbn in saved:
         if saved[isbn]:

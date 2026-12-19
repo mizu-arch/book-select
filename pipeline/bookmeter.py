@@ -65,9 +65,32 @@ def parse_book_page(page: str) -> str | None:
     return None
 
 
+_REG_RE = re.compile(r'登録数</dt>\s*<dd[^>]*>\s*<span[^>]*>(\d+)</span>')
+_PAGES_RE = re.compile(r'ページ数</dt>\s*<dd[^>]*>\s*<span>(\d+)</span>')
+_SUMMARY_RE = re.compile(r'<div class="book-summary__default">(.*?)</div>', re.S)
+_BINDING_RE = re.compile(r'<p class="current-book-detail__binding-name">形式：([^<]{1,12})</p>')
+
+
+def parse_book_details(page: str) -> dict:
+    """本のページから、あらすじ・登録数（読んでいる/読みたい人の数）・ページ数・形式を取る。無い項目は空。"""
+    def num(rx):
+        m = rx.search(page)
+        return int(m.group(1)) if m else 0
+    m = _SUMMARY_RE.search(page)
+    summary = ""
+    if m:
+        summary = html.unescape(_TAG_RE.sub("", re.sub(r"<br\s*/?>", " ", m.group(1))))
+        summary = re.sub(r"\s+", " ", summary).strip()
+    b = _BINDING_RE.search(page)
+    return {"summary": summary, "registrations": num(_REG_RE), "pages": num(_PAGES_RE),
+            "binding": b.group(1).strip() if b else ""}
+
+
 def collect_bookmeter(fetch: Callable[[str], str], today: date,
                       limit: int = 40, delay: float = 3.0,
-                      sleep: Callable[[float], None] = time.sleep) -> list[Candidate]:
+                      sleep: Callable[[float], None] = time.sleep,
+                      details: dict | None = None) -> list[Candidate]:
+    """details を渡すと、{isbn: 本の詳細} をそこに入れる（同じページから取るので、追加の読み込みはない）。"""
     """ランキングの本を最大limit冊まで候補にする。1冊の失敗は飛ばして続ける。"""
     entries: list[tuple[str, str]] = []
     for url in RANKING_URLS:
@@ -83,9 +106,12 @@ def collect_bookmeter(fetch: Callable[[str], str], today: date,
         seen.add(path)
         sleep(delay)
         try:
-            isbn = parse_book_page(fetch(BASE + path))
+            page = fetch(BASE + path)
+            isbn = parse_book_page(page)
         except Exception:
             continue
+        if isbn and details is not None:
+            details[isbn] = parse_book_details(page)
         if isbn:
             out.append(Candidate(title, isbn, SOURCE, BASE + path, today.isoformat(), rank))
     return out
