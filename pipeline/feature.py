@@ -40,11 +40,23 @@ def _item(it: dict, affiliate_id: str) -> str:
             f'<div style="margin-top:12px">{shop}</div></article>')
 
 
+def _row(it: dict, affiliate_id: str) -> str:
+    """歴代一覧の1行（年・作品・著者・楽天で探す）。表紙は出さず、軽い一覧にする。"""
+    y = f'<span class="au" style="display:inline-block;min-width:11em">{html.escape(it.get("year", ""))}</span>'
+    if it.get("none"):
+        return f"<li>{y}受賞作なし</li>"
+    url = rakuten_link(f'{it["title"]} {it.get("author", "")}', affiliate_id)
+    return (f'<li>{y}<b>『{html.escape(it["title"])}』</b> {html.escape(it.get("author", ""))}　'
+            f'<a class="more" href="{html.escape(url)}" rel="noopener sponsored nofollow">楽天ブックスで探す</a></li>')
+
+
 def _jsonld(f: dict) -> str:
     """検索エンジン向けに、候補作の一覧であることを伝える（ItemList）。"""
     items, n = [], 0
     for g in f.get("groups", []):
         for it in g.get("items", []):
+            if it.get("none"):
+                continue
             n += 1
             book = {"@type": "Book", "name": it["title"], "author": {"@type": "Person", "name": it.get("author", "")}}
             isbn = "".join(c for c in it.get("isbn", "") if c.isdigit())
@@ -62,16 +74,23 @@ def page(f: dict, affiliate_id: str = "") -> str:
     groups = ""
     for g in f.get("groups", []):
         about = f'<p class="syn">{html.escape(g["about"])}</p>' if g.get("about") else ""
+        if g.get("style") == "list":
+            rows = "".join(_row(it, affiliate_id) for it in g.get("items", []))
+            groups += f'<h2 class="sec-t">{html.escape(g["name"])}</h2>{about}<ul class="alist" style="list-style:none;padding:0">{rows}</ul>'
+            continue
         cards = "".join(_item(it, affiliate_id) for it in g.get("items", []))
         groups += f'<h2 class="sec-t">{html.escape(g["name"])}</h2>{about}<div class="shelf" style="margin-top:18px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">{cards}</div>'
+    rel = "".join(f'<li><a href="/special/{html.escape(slug)}/">{html.escape(t)}</a></li>' for t, slug in f.get("related", []))
+    if rel:
+        groups += f'<h2 class="sec-t">あわせて読みたい特集</h2><ul class="alist">{rel}</ul>'
     srcs = "".join(f'<li><a href="{html.escape(u)}" rel="noopener nofollow" style="text-decoration:underline">{html.escape(t)}</a></li>'
                    for t, u in f.get("sources", []) if u.startswith("https://"))
     body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a><a href="/special/">特集</a><a href="/archive/">過去の掲載</a></nav>'
             f'<h1 class="sec-t" style="margin-top:20px;font-size:clamp(24px,4.4vw,36px)">{html.escape(f["title"])}</h1>'
             f'<p class="syn">{html.escape(f["lead"])}</p>'
-            f'<div class="quote">日程<ul style="margin:6px 0 0;padding-left:1.2em;font-size:14px">{sched}</ul>'
-            f'<small>{html.escape(f.get("result_note", ""))}</small></div>'
-            f'{groups}'
+            + (f'<div class="quote">日程<ul style="margin:6px 0 0;padding-left:1.2em;font-size:14px">{sched}</ul>'
+               f'<small>{html.escape(f.get("result_note", ""))}</small></div>' if sched else "")
+            + f'{groups}'
             f'<div class="how">出典（{html.escape(f.get("updated", ""))} 確認）<ul style="margin:4px 0 0;padding-left:1.2em">{srcs}</ul></div>'
             f'{_footer()}</main>')
     out = _page(f'{f["title"]}｜BOOK SELECT', f["description"], f"{BASE}/special/{f['slug']}/", body)

@@ -814,3 +814,14 @@ class FeatureTests(unittest.TestCase):
         self.assertIn('"@type": "Book"', page)
         self.assertIn('"isbn": "9784101010014"', page)
         self.assertIn('"name": "夏目漱石"', page)
+
+    def test_history_list_pages(self):
+        from pipeline import feature
+        fs = {f["slug"]: f for f in feature.load(Path(__file__).resolve().parent.parent / "config" / "features.json")}
+        h = feature.page(fs["honya-taisho-history"])
+        self.assertIn("博士の愛した数式", h)
+        self.assertIn("2026年（第23回）", h)
+        self.assertEqual(len(fs["honya-taisho-history"]["groups"][0]["items"]), 23)
+        a = feature.page(fs["akutagawa-naoki-history"])
+        self.assertIn("受賞作なし", a)
+        self.assertIn("/special/akutagawa-naoki-176/", a)
