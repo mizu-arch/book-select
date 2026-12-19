@@ -6,6 +6,7 @@
 from __future__ import annotations
 import html
 import re
+import unicodedata
 import urllib.parse
 from datetime import date
 
@@ -70,11 +71,25 @@ def rakuten_link(isbn: str, affiliate_id: str = "") -> str:
             f"?pc={urllib.parse.quote(target, safe='')}")
 
 
+def _friendly(text: str) -> str:
+    """『◯◯で言及（2026-12-19）』のような内部向けの書き方を、読む人の言葉にする。"""
+    m = re.match(r"(.+?)で(?:話題で)?言及（(\d{4})-(\d{2})-(\d{2})）$", text)
+    if not m:
+        return text
+    src, md = m.group(1), f"{int(m.group(3))}月{int(m.group(4))}日"
+    if src.startswith("読書メーター"):
+        return f"読書メーターで、いま多くの人に読まれています（{md}時点）"
+    return f"{src}で取り上げられました（{md}）"
+
+
 def _evidence_li(line: str) -> str:
+    if line.startswith("書誌データで確認"):
+        return ""   # 実在の確認は裏側の手続きなので、読む人には見せない
     text, sep, url = line.rpartition(": http")
+    text = _friendly(text) if sep else _friendly(line)
     if sep and _safe_url("http" + url):
         return f'<li><a href="{html.escape("http" + url)}" rel="noopener nofollow">{html.escape(text)}</a></li>'
-    return f"<li>{html.escape(line)}</li>"
+    return f"<li>{html.escape(text)}</li>"
 
 
 CF_JS = ("function cf(i){var f=i.dataset.fb;if(f){var a=f.split('|');i.dataset.fb=a.slice(1).join('|');i.src=a[0];}"
@@ -108,9 +123,24 @@ def _source_name(b: dict) -> str:
     return (m.group(1) + "で話題") if m else "話題の一冊"
 
 
+def clean_title(t: str) -> str:
+    """図書館式の書名『ファイア・ドーム = THE FiRE DOME. 上』を、店頭の表記『ファイア・ドーム 上』に近づける。"""
+    t = re.sub(r"\s=\s.*?(?=\.\s|\s:\s|$)", "", t)     # 「 = 英語の書名」を外す
+    t = re.sub(r"\.\s+(?=\S+$)", " ", t)                 # 「. 上」「. 1」の巻数
+    return t.replace(" : ", " ").strip()
+
+
+def _display(b: dict) -> dict:
+    """表示用に、書名・著者・出版社の表記をそろえた写しを作る（元のデータは変えない）。"""
+    d = dict(b)
+    d["title"] = clean_title(b.get("title", ""))
+    d["publisher"] = unicodedata.normalize("NFKC", b.get("publisher", ""))
+    return d
+
+
 def _author(a: str) -> str:
     """『小川,洋子,1962-』のような書誌データの形を『小川洋子』に整える。"""
-    a = re.sub(r",?\s*\d{4}-(\d{4})?", "", a)
+    a = re.sub(r",?\s*\d{4}-(\d{4})?", "", a).replace("／", "")
     return a.replace(",", "") if re.search(r"[぀-ヿ一-鿿]", a) else a.replace(",", ", ")
 
 
@@ -140,7 +170,7 @@ def _hero(b: dict, affiliate_id: str) -> str:
     desc = f'<p>{html.escape(b["description"][:140])}</p>' if b.get("description") else ""
     return (f'<section class="today">{_cover(b)}<div><span class="stamp">今日の一冊</span>'
             f'<h2>{_title_link(b)}</h2><div class="au">{html.escape(_sub(b))}</div>{desc}'
-            f'<div class="quote">{html.escape(_source_name(b))}<small>選ばれた理由は下の出典で確かめられます</small>'
+            f'<div class="quote">{html.escape(_source_name(b))}<small>どこで話題になっているかは、下のリンクから元の記事で確かめられます</small>'
             f'<ul class="srcs" style="margin:6px 0 0;padding-left:1.2em;font-size:12.5px">{why}</ul></div>'
             f'{_shop(b, affiliate_id)}</div></section>')
 
@@ -151,7 +181,7 @@ def _card(b: dict, affiliate_id: str) -> str:
     return (f'<article class="bk">{_cover(b)}<div class="shelf-line"></div>'
             f'<span class="badge">{html.escape(_source_name(b))}</span>'
             f'<h3>{_title_link(b)}</h3><div class="au">{html.escape(_sub(b))}</div>'
-            f'<details><summary>選ばれた理由</summary><ul>{why}</ul></details>'
+            f'<details><summary>どこで話題？</summary><ul>{why}</ul></details>'
             f'{_shop(b, affiliate_id)}</article>')
 
 
@@ -190,6 +220,7 @@ def _page(title: str, desc: str, canonical: str, body: str, og_title: str = "") 
 
 
 def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
+    picks = [_display(b) for b in picks]
     if picks:
         top = _hero(picks[0], affiliate_id)
         rest = "".join(_card(b, affiliate_id) for b in picks[1:])
@@ -211,6 +242,7 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
 
 def book_page(b: dict, affiliate_id: str = "") -> str:
     """本ごとのページ。話題になった根拠（出典と日付）を残す。検索から直接入る入口になる。"""
+    b = _display(b)
     isbn = _isbn(b)
     title = b["title"]
     why = "".join(_evidence_li(e) for e in b.get("evidence", []))
@@ -223,7 +255,7 @@ def book_page(b: dict, affiliate_id: str = "") -> str:
     body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a><a href="/archive/">過去の掲載</a></nav>'
             f'<section class="bookpage">{_cover(b)}<div><span class="badge">{html.escape(_source_name(b))}</span>'
             f'<h1>{html.escape(title)}</h1><div class="au">{html.escape(sub)}</div>{desc}{when}'
-            f'<div class="quote">なぜ話題なのか<small>選ばれた理由は次の出典で確かめられます</small>'
+            f'<div class="quote">なぜ話題なのか<small>下のリンクから元の記事で確かめられます</small>'
             f'<ul style="margin:6px 0 0;padding-left:1.2em;font-size:12.5px">{why}</ul></div>'
             f'{_shop(b, affiliate_id)}</div></section>{_footer()}</main>')
     d = f"『{title}』（{sub}）が話題になっている理由を、出典つきで紹介。" if sub else f"『{title}』が話題になっている理由を、出典つきで紹介。"
@@ -235,7 +267,7 @@ def archive_page(days: dict[str, list[dict]]) -> str:
     parts = []
     for day, books in days.items():
         items = "".join(
-            f'<li><a href="/book/{_isbn(b)}/">{html.escape(b["title"])}</a>'
+            f'<li><a href="/book/{_isbn(b)}/">{html.escape(clean_title(b["title"]))}</a>'
             f'<span class="au">　{html.escape(_sub(b))}</span></li>' for b in books)
         parts.append(f'<h2 class="day">{html.escape(day)}</h2><ul class="alist">{items}</ul>')
     body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a></nav>'

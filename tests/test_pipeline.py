@@ -288,6 +288,18 @@ class RenderTests(unittest.TestCase):
         self.assertIn('href="https://prtimes.jp/x?a=1&amp;b=2"', out)
         self.assertIn("アフィリエイト広告", out)
 
+    def test_reader_friendly_wording_and_names(self):
+        from pipeline.render import render_site
+        pick = dict(self.PICK, title="ファイア・ドーム = THE FiRE DOME. 上", author="米澤／穂信", publisher="ＫＡＤＯＫＡＷＡ",
+                    evidence=["読書メーターで話題で言及（2026-12-13）: https://bookmeter.com/a",
+                              "書誌データで確認: x / y"])
+        out = render_site([pick], TODAY)
+        self.assertIn("ファイア・ドーム 上", out)
+        self.assertIn("米澤穂信 / KADOKAWA", out)
+        self.assertIn("いま多くの人に読まれています（12月13日時点）", out)
+        self.assertNotIn("書誌データで確認", out)
+        self.assertNotIn("言及（", out)
+
     def test_rakuten_link_with_and_without_affiliate_id(self):
         from pipeline.render import rakuten_link
         self.assertTrue(rakuten_link(GOOD_ISBN).startswith("https://books.rakuten.co.jp/search?sitem="))
