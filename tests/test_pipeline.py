@@ -774,3 +774,43 @@ class BookmeterDetailsTests(unittest.TestCase):
         from pipeline.render import render_site
         out = render_site(picks, TODAY)
         self.assertIn("文庫 ｜ 306ページ ｜ 読書メーター登録20,180人", out)
+
+
+class FeatureTests(unittest.TestCase):
+    def test_feature_pages_and_sitemap(self):
+        from pipeline import feature, render
+        from pipeline.render import render_site, sitemap_xml
+        fs = feature.load(Path(__file__).resolve().parent.parent / "config" / "features.json")
+        self.assertTrue(fs)
+        for f in fs:   # 載せるISBNはすべて正しい形（13桁・チェックディジット）
+            for g in f["groups"]:
+                for it in g["items"]:
+                    if it["isbn"]:
+                        d = [int(c) for c in it["isbn"]]
+                        self.assertEqual(len(d), 13)
+                        self.assertEqual(sum(x * (1 if i % 2 == 0 else 3) for i, x in enumerate(d)) % 10, 0, it)
+        site = Path(tempfile.mkdtemp())
+        feature.write(site, fs, "aff")
+        page = (site / "special" / "akutagawa-naoki-176" / "index.html").read_text()
+        self.assertIn("蒼羽さん事件", page)
+        self.assertIn("application/ld+json", page)
+        self.assertIn("/go/9784120060694/", page)
+        self.assertTrue((site / "go" / "9784120060694" / "index.html").exists())
+        self.assertIn("/special/akutagawa-naoki-176/", (site / "special" / "index.html").read_text())
+        self.assertIn("/special/akutagawa-naoki-176/", render_site([], TODAY, "", fs))
+        self.assertIn("https://bookselect.jp/special/honya-taisho-2027/", sitemap_xml(TODAY, {}, fs))
+
+    def test_verification_tag_and_book_jsonld(self):
+        from pipeline import render
+        b = {"isbn": "9784101010014", "title": "吾輩は猫である", "author": "夏目,漱石,1867-1916", "publisher": "新潮社",
+             "evidence": []}
+        self.assertNotIn("google-site-verification", render.book_page(b))
+        render.SITE_VERIFICATION = "abc123"
+        try:
+            page = render.book_page(b)
+        finally:
+            render.SITE_VERIFICATION = ""
+        self.assertIn('<meta name="google-site-verification" content="abc123">', page)
+        self.assertIn('"@type": "Book"', page)
+        self.assertIn('"isbn": "9784101010014"', page)
+        self.assertIn('"name": "夏目漱石"', page)

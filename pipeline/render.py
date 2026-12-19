@@ -264,12 +264,19 @@ def _footer() -> str:
             "当サイトはアフィリエイト広告（楽天ブックス）を含みます。</p>")
 
 
+# Google Search Console の所有確認コード（config/site.json の google_site_verification）。run_daily が設定する。
+SITE_VERIFICATION = ""
+
+
 def _page(title: str, desc: str, canonical: str, body: str, og_title: str = "") -> str:
     t, d = html.escape(title), html.escape(desc)
+    verify = (f'<meta name="google-site-verification" content="{html.escape(SITE_VERIFICATION)}">\n'
+              if SITE_VERIFICATION else "")
     return f"""<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{t}</title>
 <meta name="description" content="{d}">
+{verify}
 <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-N5S6PR9T"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());</script>
 <link rel="canonical" href="{html.escape(canonical)}">
@@ -287,7 +294,14 @@ def _page(title: str, desc: str, canonical: str, body: str, og_title: str = "") 
 """
 
 
-def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
+def _specials(features: list[dict] | None) -> str:
+    if not features:
+        return ""
+    links = "".join(f'<li><a href="/special/{html.escape(f["slug"])}/">{html.escape(f["title"])}</a></li>' for f in features)
+    return f'<h2 class="sec-t">特集</h2><ul class="alist">{links}</ul>'
+
+
+def render_site(picks: list[dict], today: date, affiliate_id: str = "", features: list[dict] | None = None) -> str:
     picks = [_display(b) for b in picks]
     if picks:
         top = _hero(picks[0], affiliate_id)
@@ -299,6 +313,7 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "") -> str:
     main = f"""<main><section class="ban"><div class="logo" role="img" aria-label="BOOK SELECT"><b>BOOK</b><span>SELECT</span></div><div><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
 <p class="hero-s">いま読者やメディアが話題にしている本を、毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。更新: {today.isoformat()}</p></div></section>
 {body}
+{_specials(features)}
 <p class="how">選び方について: 新聞・雑誌の書評（Book Bang）、読書メーター、PR TIMES、新聞やNHKのニュースなどで話題の本を集め、書誌データで実在を確認したものだけを載せています。<a href="/archive/" style="text-decoration:underline">過去の掲載を見る</a></p>
 <p class="note">トップの写真: Unsplash</p>
 {_footer()}
@@ -329,7 +344,25 @@ def book_page(b: dict, affiliate_id: str = "") -> str:
             f'<ul style="margin:6px 0 0;padding-left:1.2em;font-size:12.5px">{why}</ul></div>'
             f'{_shop(b, affiliate_id)}</div></section>{_footer()}</main>')
     d = f"『{title}』（{sub}）が話題になっている理由を、出典つきで紹介。" if sub else f"『{title}』が話題になっている理由を、出典つきで紹介。"
-    return _page(f"『{title}』｜{_source_name(b)}｜BOOK SELECT", d, f"https://bookselect.jp/book/{isbn}/", body)
+    out = _page(f"『{title}』｜{_source_name(b)}｜BOOK SELECT", d, f"https://bookselect.jp/book/{isbn}/", body)
+    return out.replace("</head>", _book_jsonld(b, isbn) + "</head>", 1)
+
+
+def _book_jsonld(b: dict, isbn: str) -> str:
+    """検索エンジン向けに、このページが1冊の本の紹介であることを伝える（schema.org の Book）。"""
+    import json
+    data = {"@context": "https://schema.org", "@type": "Book", "name": b["title"],
+            "url": f"https://bookselect.jp/book/{isbn}/"}
+    if isbn:
+        data["isbn"] = isbn
+    if b.get("author"):
+        data["author"] = {"@type": "Person", "name": _author(b["author"])}
+    if b.get("publisher"):
+        data["publisher"] = {"@type": "Organization", "name": b["publisher"]}
+    if b.get("description"):
+        data["description"] = _short(b["description"], 160)
+    return ('<script type="application/ld+json">'
+            + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + "</script>")
 
 
 def archive_page(days: dict[str, list[dict]]) -> str:
@@ -360,9 +393,13 @@ def robots_txt() -> str:
     return "User-agent: *\nAllow: /\nDisallow: /go/\n\nSitemap: https://bookselect.jp/sitemap.xml\n"
 
 
-def sitemap_xml(today: date, books: dict[str, dict] | None = None) -> str:
+def sitemap_xml(today: date, books: dict[str, dict] | None = None, features: list[dict] | None = None) -> str:
     urls = [("https://bookselect.jp/", today.isoformat(), "daily"),
             ("https://bookselect.jp/archive/", today.isoformat(), "daily")]
+    if features:
+        urls.append(("https://bookselect.jp/special/", max(f.get("updated", "") for f in features) or today.isoformat(), "weekly"))
+        for f in features:
+            urls.append((f"https://bookselect.jp/special/{f['slug']}/", f.get("updated") or today.isoformat(), "weekly"))
     for isbn, b in sorted((books or {}).items()):
         urls.append((f"https://bookselect.jp/book/{isbn}/", (b.get("last") or today.isoformat()), "monthly"))
     rows = "".join(f"<url><loc>{u}</loc><lastmod>{m}</lastmod><changefreq>{c}</changefreq></url>" for u, m, c in urls)

@@ -19,7 +19,7 @@ from .bookmeter import collect_bookmeter
 from .bookbang import collect_bookbang
 from .choose import choose
 from .collect import BOOK_HINTS, MEDIA_KEYWORDS, collect
-from . import archive, weekly
+from . import archive, feature, render, weekly
 from .render import archive_page, book_page, go_page, render_site, robots_txt, sitemap_xml
 from . import access_report, blurb, covers, dashboard, rakuten, sns_stats, social
 from .resolve import ndl_resolver, resolve_candidates
@@ -160,10 +160,13 @@ def main() -> int:
           stamp=datetime.now().strftime("%H%M"), env=dict(os.environ))
     if a.site:
         picks_file = a.data / a.today.isoformat() / f"picks-{s['stamp']}.json"
-        aff_id = json.loads(a.site_config.read_text()).get("rakuten_affiliate_id", "") if a.site_config.exists() else ""
+        site_cfg = json.loads(a.site_config.read_text()) if a.site_config.exists() else {}
+        aff_id = site_cfg.get("rakuten_affiliate_id", "")
+        render.SITE_VERIFICATION = site_cfg.get("google_site_verification", "")
+        features = feature.load(a.site_config.parent / "features.json")
         a.site.mkdir(parents=True, exist_ok=True)
         (a.site / "index.html").write_text(
-            render_site(json.loads(picks_file.read_text()), a.today, aff_id))
+            render_site(json.loads(picks_file.read_text()), a.today, aff_id, features))
         for name in ("og.png", "hero.jpg"):
             # 素材は /opt/book-select/assets か、GitHubの取り込み先（常に最新）から探す
             for base in (Path(__file__).resolve().parent.parent / "assets", Path("/opt/book-select-repo/assets")):
@@ -182,7 +185,12 @@ def main() -> int:
         (a.site / "archive").mkdir(parents=True, exist_ok=True)
         (a.site / "archive" / "index.html").write_text(archive_page(archive.by_day(history)))
         (a.site / "robots.txt").write_text(robots_txt())
-        (a.site / "sitemap.xml").write_text(sitemap_xml(a.today, history))
+        try:   # 特集の失敗で毎日のページ作りを止めない
+            feature.write(a.site, features, aff_id)
+        except Exception as e:
+            print("feature pages failed:", e)
+            features = []
+        (a.site / "sitemap.xml").write_text(sitemap_xml(a.today, history, features))
     s["feed_failures"] = failures
     fresh = new_failures(failures, a.data / "feed_alert.json", a.today)
     if fresh:

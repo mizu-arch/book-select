@@ -1,0 +1,104 @@
+"""文学賞などの特集ページ（/special/<slug>/）を config/features.json から作る。
+
+芥川賞・直木賞・本屋大賞のように、発表の前後に検索が集まる話題をまとめておき、検索からの入口にする。
+中身は人が確かめて書いた config/features.json だけを使う（自動では書き換えない）。
+"""
+from __future__ import annotations
+import html
+import json
+from pathlib import Path
+
+from .render import _cover, _footer, _page, _shop, rakuten_link
+
+BASE = "https://bookselect.jp"
+
+
+def load(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    return json.loads(path.read_text()).get("features", [])
+
+
+def _item(it: dict, affiliate_id: str) -> str:
+    isbn = "".join(c for c in it.get("isbn", "") if c.isdigit())
+    title, author = it["title"], it.get("author", "")
+    # 本になっていない作品・ISBNが分からない作品は、表紙の枠を出さず文字だけにする
+    cover = _cover({"title": title, "isbn": isbn}) + '<div class="shelf-line"></div>' if isbn else ""
+    if isbn:
+        shop = _shop({"isbn": isbn}, affiliate_id)
+    elif it.get("where", "").startswith("「") and not it.get("book"):
+        shop = ""   # 文芸誌に載っただけで、まだ本になっていない
+    else:
+        url = rakuten_link(f"{title} {author}", affiliate_id)
+        shop = f'<a class="shop" href="{html.escape(url)}" rel="noopener sponsored nofollow">楽天ブックスで探す</a>'
+    w = it.get("winner")
+    win = f'<span class="stamp">{html.escape(w if isinstance(w, str) else "受賞")}</span> ' if w else ""
+    lines = [x for x in (it.get("where", ""), it.get("book", "")) if x]
+    info = "".join(f'<p class="meta">{html.escape(x)}</p>' for x in lines)
+    return (f'<article class="bk">{cover}'
+            f'<h3>{win}{html.escape(title)}</h3><div class="au">{html.escape(author)}</div>{info}'
+            f'<div style="margin-top:12px">{shop}</div></article>')
+
+
+def _jsonld(f: dict) -> str:
+    """検索エンジン向けに、候補作の一覧であることを伝える（ItemList）。"""
+    items, n = [], 0
+    for g in f.get("groups", []):
+        for it in g.get("items", []):
+            n += 1
+            book = {"@type": "Book", "name": it["title"], "author": {"@type": "Person", "name": it.get("author", "")}}
+            isbn = "".join(c for c in it.get("isbn", "") if c.isdigit())
+            if isbn:
+                book["isbn"] = isbn
+            items.append({"@type": "ListItem", "position": n, "item": book})
+    data = {"@context": "https://schema.org", "@type": "ItemList", "name": f["title"],
+            "url": f"{BASE}/special/{f['slug']}/", "itemListElement": items}
+    return ('<script type="application/ld+json">'
+            + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + "</script>")
+
+
+def page(f: dict, affiliate_id: str = "") -> str:
+    sched = "".join(f"<li><b>{html.escape(d)}</b>　{html.escape(t)}</li>" for d, t in f.get("schedule", []))
+    groups = ""
+    for g in f.get("groups", []):
+        about = f'<p class="syn">{html.escape(g["about"])}</p>' if g.get("about") else ""
+        cards = "".join(_item(it, affiliate_id) for it in g.get("items", []))
+        groups += f'<h2 class="sec-t">{html.escape(g["name"])}</h2>{about}<div class="shelf" style="margin-top:18px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">{cards}</div>'
+    srcs = "".join(f'<li><a href="{html.escape(u)}" rel="noopener nofollow" style="text-decoration:underline">{html.escape(t)}</a></li>'
+                   for t, u in f.get("sources", []) if u.startswith("https://"))
+    body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a><a href="/special/">特集</a><a href="/archive/">過去の掲載</a></nav>'
+            f'<h1 class="sec-t" style="margin-top:20px;font-size:clamp(24px,4.4vw,36px)">{html.escape(f["title"])}</h1>'
+            f'<p class="syn">{html.escape(f["lead"])}</p>'
+            f'<div class="quote">日程<ul style="margin:6px 0 0;padding-left:1.2em;font-size:14px">{sched}</ul>'
+            f'<small>{html.escape(f.get("result_note", ""))}</small></div>'
+            f'{groups}'
+            f'<div class="how">出典（{html.escape(f.get("updated", ""))} 確認）<ul style="margin:4px 0 0;padding-left:1.2em">{srcs}</ul></div>'
+            f'{_footer()}</main>')
+    out = _page(f'{f["title"]}｜BOOK SELECT', f["description"], f"{BASE}/special/{f['slug']}/", body)
+    return out.replace("</head>", _jsonld(f) + "</head>", 1)
+
+
+def index_page(features: list[dict]) -> str:
+    items = "".join(f'<li><a href="/special/{html.escape(f["slug"])}/">{html.escape(f["title"])}</a>'
+                    f'<span class="au">　{html.escape(f.get("updated", ""))} 更新</span></li>' for f in features)
+    body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a><a href="/archive/">過去の掲載</a></nav>'
+            f'<h1 class="sec-t" style="margin-top:20px">特集</h1><ul class="alist">{items}</ul>{_footer()}</main>')
+    return _page("特集｜BOOK SELECT", "芥川賞・直木賞・本屋大賞など、話題の文学賞の候補作と受賞作をまとめた特集ページです。",
+                 f"{BASE}/special/", body)
+
+
+def write(site: Path, features: list[dict], affiliate_id: str = "") -> None:
+    for f in features:
+        d = site / "special" / f["slug"]
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "index.html").write_text(page(f, affiliate_id))
+        for g in f.get("groups", []):   # 楽天への中継ページ（クリック数を数える）
+            from .render import go_page
+            for it in g.get("items", []):
+                isbn = "".join(c for c in it.get("isbn", "") if c.isdigit())
+                if isbn:
+                    (site / "go" / isbn).mkdir(parents=True, exist_ok=True)
+                    (site / "go" / isbn / "index.html").write_text(go_page(isbn, affiliate_id))
+    if features:
+        (site / "special").mkdir(parents=True, exist_ok=True)
+        (site / "special" / "index.html").write_text(index_page(features))
