@@ -164,6 +164,9 @@ def main() -> int:
         aff_id = site_cfg.get("rakuten_affiliate_id", "")
         render.SITE_VERIFICATION = site_cfg.get("google_site_verification", "")
         features = feature.load(a.site_config.parent / "features.json")
+        history = archive.load_history(a.data)
+        render.SIDEBAR_FEATURES = features   # どのページにも出すサイドバー（特集・月ごとのまとめ）
+        render.SIDEBAR_MONTHS = list(monthly.by_month(history))
         a.site.mkdir(parents=True, exist_ok=True)
         (a.site / "index.html").write_text(
             render_site(json.loads(picks_file.read_text()), a.today, aff_id, features))
@@ -178,7 +181,6 @@ def main() -> int:
             if isbn:
                 (a.site / "go" / isbn).mkdir(parents=True, exist_ok=True)
                 (a.site / "go" / isbn / "index.html").write_text(go_page(isbn, aff_id))
-        history = archive.load_history(a.data)
         for isbn, b in history.items():   # 本ごとの永続ページ（過去に載せた本も残す）
             (a.site / "book" / isbn).mkdir(parents=True, exist_ok=True)
             (a.site / "book" / isbn / "index.html").write_text(book_page(b, aff_id))
