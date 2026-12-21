@@ -8,7 +8,7 @@ import html
 import json
 from pathlib import Path
 
-from .render import _cover, _footer, _page, _shop, rakuten_link
+from .render import _cover, _page, _shop, rakuten_link
 
 BASE = "https://bookselect.jp"
 
@@ -100,7 +100,7 @@ def page(f: dict, affiliate_id: str = "") -> str:
                f'<small>{html.escape(f.get("result_note", ""))}</small></div>' if sched else "")
             + f'{groups}'
             f'<div class="how">出典（{html.escape(f.get("updated", ""))} 確認）<ul style="margin:4px 0 0;padding-left:1.2em">{srcs}</ul></div>'
-            f'{_footer()}</main>')
+            f'</main>')
     out = _page(f'{f["title"]}｜BOOK SELECT', f["description"], f"{BASE}/special/{f['slug']}/", body)
     return out.replace("</head>", _jsonld(f) + "</head>", 1)
 
@@ -109,7 +109,7 @@ def index_page(features: list[dict]) -> str:
     items = "".join(f'<li><a href="/special/{html.escape(f["slug"])}/">{html.escape(f["title"])}</a>'
                     f'<span class="au">　{html.escape(f.get("updated", ""))} 更新</span></li>' for f in features)
     body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a><a href="/archive/">過去の掲載</a></nav>'
-            f'<h1 class="sec-t" style="margin-top:20px">特集</h1><ul class="alist">{items}</ul>{_footer()}</main>')
+            f'<h1 class="sec-t" style="margin-top:20px">特集</h1><ul class="alist">{items}</ul></main>')
     return _page("特集｜BOOK SELECT", "芥川賞・直木賞・本屋大賞など、話題の文学賞の候補作と受賞作をまとめた特集ページです。",
                  f"{BASE}/special/", body)
 

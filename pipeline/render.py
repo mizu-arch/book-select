@@ -72,6 +72,20 @@ li.row{display:flex;gap:12px;align-items:center;list-style:none;padding:10px 0;b
 .feat-card h3{margin:0 0 6px;font-size:16px;font-weight:800;line-height:1.5}
 .feat-card p{margin:0;font-size:12.5px;color:var(--sub);line-height:1.7}
 .feat-card .go{display:block;margin-top:10px;font-size:12.5px;font-weight:700;color:var(--berry-d)}
+.layout{display:block}
+.side{margin:48px 0 0;font-size:13.5px}
+.side-box{background:var(--wash);border-radius:20px;padding:18px 20px;margin:0 0 16px}
+.side-box h2{margin:0 0 10px;font-size:15px;font-weight:800;padding-left:10px;border-left:4px solid var(--berry);line-height:1.4}
+.side-box ul{margin:0;padding:0;list-style:none}
+.side-box li{padding:7px 0;border-bottom:1px solid var(--line);line-height:1.55}
+.side-box li:last-child{border-bottom:0}
+.side-box li a:hover,.side-more:hover{color:var(--berry-d)}
+.side-box .tag{display:inline-block;margin-right:6px;font-size:10.5px;font-weight:700;color:#fff;background:var(--berry);padding:0 8px;border-radius:999px;vertical-align:1px}
+.side-box p{margin:0;font-size:12.5px;color:var(--sub);line-height:1.75}
+.side-more{display:inline-block;margin-top:8px;font-size:12.5px;font-weight:700;color:var(--berry-d)}
+.side-stamp{display:inline-flex;align-items:center;justify-content:center;width:54px;height:54px;float:right;margin:0 0 6px 10px;border:2px solid #d9253f;border-radius:50%;color:#d9253f;font-size:11px;font-weight:900;line-height:1.15;text-align:center;transform:rotate(-8deg)}
+@media (max-width:959px){.layout:has(.feat-grid) .side-feat{display:none}}
+@media (min-width:960px){.layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:48px;align-items:start}.side{margin:0;position:sticky;top:20px}.layout .today{grid-template-columns:minmax(160px,240px) 1fr}.layout main>.sec-t:first-child,.layout main>.nav+.sec-t{margin-top:20px}}
 """
 
 
@@ -281,7 +295,36 @@ def _footer() -> str:
 SITE_VERIFICATION = ""
 
 
-def _page(title: str, desc: str, canonical: str, body: str, og_title: str = "") -> str:
+# サイドバー（PC幅では本文の右、スマホでは本文の下）に出す、回遊用のリンク。run_daily が設定する。
+SIDEBAR_FEATURES: list[dict] = []   # 特集（config/features.json）
+SIDEBAR_MONTHS: list[str] = []      # 月ごとのまとめがある月（'2026-12' の形、新しい順）
+
+
+def _month_label(ym: str) -> str:
+    y, m = ym.split("-")
+    return f"{y}年{int(m)}月"
+
+
+def _sidebar() -> str:
+    boxes = []
+    if SIDEBAR_FEATURES:
+        items = "".join(
+            f'<li><a href="/special/{html.escape(f["slug"])}/"><span class="tag">{html.escape(TAGS.get(f["slug"], "特集"))}</span>'
+            f'{html.escape(f["title"])}</a></li>' for f in SIDEBAR_FEATURES[:8])
+        boxes.append(f'<section class="side-box side-feat"><h2>特集</h2><ul>{items}</ul>'
+                     f'<a class="side-more" href="/special/">特集をすべて見る ›</a></section>')
+    months = "".join(f'<li><a href="/month/{html.escape(ym)}/">{_month_label(ym)}に話題になった本</a></li>'
+                     for ym in SIDEBAR_MONTHS[:3])
+    boxes.append('<section class="side-box"><h2>話題の本をさかのぼる</h2><ul>' + months
+                 + '<li><a href="/month/">月ごとのまとめ</a></li><li><a href="/archive/">過去の掲載（日ごと）</a></li></ul></section>')
+    boxes.append('<section class="side-box"><h2>このサイトについて</h2><span class="side-stamp">毎日<br>8冊</span>'
+                 '<p>新聞・雑誌の書評、読書メーター、ニュースなどで話題になっている本を毎日集め、'
+                 '書誌データで実在を確かめた本だけを、話題になった根拠（出典）とあわせて紹介しています。</p>'
+                 '<a class="side-more" href="/">今日の本を見る ›</a></section>')
+    return f'<aside class="side" aria-label="サイト内の案内">{"".join(boxes)}</aside>'
+
+
+def _page(title: str, desc: str, canonical: str, body: str, og_title: str = "", top: str = "") -> str:
     t, d = html.escape(title), html.escape(desc)
     verify = (f'<meta name="google-site-verification" content="{html.escape(SITE_VERIFICATION)}">\n'
               if SITE_VERIFICATION else "")
@@ -302,7 +345,9 @@ def _page(title: str, desc: str, canonical: str, body: str, og_title: str = "") 
 <link rel="icon" href="{FAVICON}">
 <style>{CSS}</style>
 <script>{CF_JS}</script></head><body><div class="wrap">
-{body}
+{top}<div class="layout">{body}
+{_sidebar()}</div>
+{_footer()}
 </div></body></html>
 """
 
@@ -356,17 +401,17 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "", features
         body = top + more
     else:
         body = '<p class="hero-s">本日の掲載はありません。</p>'
-    main = f"""<main><nav class="nav" style="margin-bottom:10px"><a href="/special/">特集</a><a href="/month/">月ごとのまとめ</a><a href="/archive/">過去の掲載</a></nav><section class="ban"><div class="logo" role="img" aria-label="BOOK SELECT"><b>BOOK</b><span>SELECT</span></div><div><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
-<p class="hero-s">いま読者やメディアが話題にしている本を、毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。更新: {today.isoformat()}</p>{_hero_promo(features)}</div></section>
+    top = f"""<nav class="nav" style="margin-bottom:10px"><a href="/special/">特集</a><a href="/month/">月ごとのまとめ</a><a href="/archive/">過去の掲載</a></nav><section class="ban"><div class="logo" role="img" aria-label="BOOK SELECT"><b>BOOK</b><span>SELECT</span></div><div><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
+<p class="hero-s">いま読者やメディアが話題にしている本を、毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。更新: {today.isoformat()}</p>{_hero_promo(features)}</div></section>"""
+    main = f"""<main>
 {body}
 {_specials(features)}
 <p class="how">選び方について: 新聞・雑誌の書評（Book Bang）、読書メーター、PR TIMES、新聞やNHKのニュースなどで話題の本を集め、書誌データで実在を確認したものだけを載せています。<a href="/archive/" style="text-decoration:underline">過去の掲載を見る</a></p>
 <p class="note">トップの写真: Unsplash</p>
-{_footer()}
 </main>"""
     return _page("BOOK SELECT｜みんなが夢中の本、のぞいてみない？",
                  "いま読者やメディアが話題にしている本を毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。",
-                 "https://bookselect.jp/", main)
+                 "https://bookselect.jp/", main, top=top)
 
 
 def book_page(b: dict, affiliate_id: str = "") -> str:
@@ -388,7 +433,7 @@ def book_page(b: dict, affiliate_id: str = "") -> str:
             f'<h1>{html.escape(title)}</h1><div class="au">{html.escape(sub)}</div>{_meta(b)}{blurb}{desc}{when}'
             f'<div class="quote">なぜ話題なのか<small>下のリンクから元の記事で確かめられます</small>'
             f'<ul style="margin:6px 0 0;padding-left:1.2em;font-size:12.5px">{why}</ul></div>'
-            f'{_shop(b, affiliate_id)}</div></section>{_footer()}</main>')
+            f'{_shop(b, affiliate_id)}</div></section></main>')
     d = f"『{title}』（{sub}）が話題になっている理由を、出典つきで紹介。" if sub else f"『{title}』が話題になっている理由を、出典つきで紹介。"
     out = _page(f"『{title}』｜{_source_name(b)}｜BOOK SELECT", d, f"https://bookselect.jp/book/{isbn}/", body)
     return out.replace("</head>", _book_jsonld(b, isbn) + "</head>", 1)
@@ -421,7 +466,7 @@ def archive_page(days: dict[str, list[dict]]) -> str:
         parts.append(f'<h2 class="day">{html.escape(day)}</h2><ul class="alist">{items}</ul>')
     body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a><a href="/month/">月ごとのまとめ</a><a href="/special/">特集</a></nav>'
             f'<h1 class="sec-t" style="margin-top:20px">過去の掲載</h1>'
-            f'{"".join(parts) or "<p>まだ掲載はありません。</p>"}{_footer()}</main>')
+            f'{"".join(parts) or "<p>まだ掲載はありません。</p>"}</main>')
     return _page("過去の掲載｜BOOK SELECT", "BOOK SELECTがこれまでに取り上げた、話題の本の一覧です。",
                  "https://bookselect.jp/archive/", body)
 

@@ -7,7 +7,7 @@ import html
 import re
 from pathlib import Path
 
-from .render import _card, _display, _footer, _page
+from .render import _card, _display, _page
 
 BASE = "https://bookselect.jp"
 TOP = 20   # 1ページに載せる冊数
@@ -47,7 +47,7 @@ def month_page(ym: str, ranked: list[tuple[int, dict]], affiliate_id: str = "", 
             f'新聞・雑誌の書評、読書メーター、ニュースなどで、くり返し話題になった本ほど上に来ます。</p>'
             f'<div class="shelf" style="margin-top:24px">{cards or "<p>まだ掲載はありません。</p>"}</div>'
             + (f'<h2 class="sec-t">ほかの月</h2><ul class="alist">{nav}</ul>' if nav else "")
-            + f'{_footer()}</main>')
+            + f'</main>')
     top3 = "、".join(f"『{_display(b)['title']}』" for _, b in ranked[:3])
     desc = f"{label}に新聞・雑誌の書評や読書メーターなどで話題になった本を、掲載日数の多い順に紹介。{top3}ほか。"
     return _page(f"{label}に話題になった本 ランキング｜BOOK SELECT", desc, f"{BASE}/month/{ym}/", body)
@@ -57,7 +57,7 @@ def index_page(months: dict[str, list]) -> str:
     items = "".join(f'<li><a href="/month/{ym}/">{_label(ym)}に話題になった本</a>'
                     f'<span class="au">　{len(r)}冊</span></li>' for ym, r in months.items())
     body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a><a href="/archive/">過去の掲載</a></nav>'
-            f'<h1 class="sec-t" style="margin-top:20px">月ごとのまとめ</h1><ul class="alist">{items}</ul>{_footer()}</main>')
+            f'<h1 class="sec-t" style="margin-top:20px">月ごとのまとめ</h1><ul class="alist">{items}</ul></main>')
     return _page("月ごとの話題の本｜BOOK SELECT", "BOOK SELECTが毎月取り上げた話題の本を、月ごとにまとめています。",
                  f"{BASE}/month/", body)
 

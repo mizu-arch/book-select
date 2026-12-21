@@ -800,6 +800,23 @@ class FeatureTests(unittest.TestCase):
         self.assertIn("/special/akutagawa-naoki-176/", render_site([], TODAY, "", fs))
         self.assertIn("https://bookselect.jp/special/honya-taisho-2027/", sitemap_xml(TODAY, {}, fs))
 
+    def test_sidebar_on_every_page(self):
+        from pipeline import feature, render
+        from pipeline.render import archive_page, render_site
+        fs = feature.load(Path(__file__).resolve().parent.parent / "config" / "features.json")
+        render.SIDEBAR_FEATURES, render.SIDEBAR_MONTHS = fs, ["2026-12", "2026-11"]
+        try:
+            for out in (render_site([], TODAY, "", fs), archive_page({}), feature.index_page(fs)):
+                self.assertIn('<div class="layout">', out)
+                self.assertIn('<aside class="side"', out)
+                self.assertIn(f'href="/special/{fs[0]["slug"]}/"', out.split('<aside', 1)[1])
+                self.assertIn('href="/month/2026-12/"', out)
+                # 広告表記はサイドバーの後ろ（ページの一番下）に1回だけ
+                self.assertEqual(out.count("アフィリエイト広告"), 1)
+                self.assertLess(out.index("<aside"), out.index('class="foot"'))
+        finally:
+            render.SIDEBAR_FEATURES, render.SIDEBAR_MONTHS = [], []
+
     def test_verification_tag_and_book_jsonld(self):
         from pipeline import render
         b = {"isbn": "9784101010014", "title": "吾輩は猫である", "author": "夏目,漱石,1867-1916", "publisher": "新潮社",
