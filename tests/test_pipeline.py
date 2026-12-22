@@ -419,7 +419,7 @@ class DashboardTest(unittest.TestCase):
             (t / "logs").mkdir()
             (t / "logs" / "access.log").write_text(
                 '1.1.1.1 - - [16/Dec/2026:10:00:00 +0900] "GET / HTTP/1.1" 200 1 "https://t.co/a" "Mozilla/5.0"\n'
-                '1.1.1.1 - - [16/Dec/2026:10:01:00 +0900] "GET /go/9784101215112/ HTTP/1.1" 200 1 "-" "Mozilla/5.0"\n')
+                '1.1.1.1 - - [16/Dec/2026:10:01:00 +0900] "GET /go/9784101215112/ HTTP/1.1" 200 1 "https://bookselect.jp/" "Mozilla/5.0"\n')
             out = t / "private" / "d"
             self.assertTrue(dashboard.build(t / "logs", t / "data", out, date(2026, 12, 17), "12/17 10:00"))
             self.assertFalse(dashboard.build(t / "logs", t / "data", out, date(2026, 12, 17), "x"))
@@ -510,7 +510,7 @@ class WeeklyTests(unittest.TestCase):
         d = Path(tempfile.mkdtemp())
         (d / "log.jsonl").write_text(json.dumps({"date": "2026-12-19", "candidates": 12, "picked": 8}) + "\n")
         ln = '1.2.3.4 - - [19/Dec/2026:10:00:00 +0900] "GET /book/9784101010014/ HTTP/1.1" 200 5 "https://x.com/a" "Mozilla/5.0"'
-        go = '1.2.3.4 - - [19/Dec/2026:10:01:00 +0900] "GET /go/9784101010014/ HTTP/1.1" 200 5 "-" "Mozilla/5.0"'
+        go = '1.2.3.4 - - [19/Dec/2026:10:01:00 +0900] "GET /go/9784101010014/ HTTP/1.1" 200 5 "https://bookselect.jp/book/9784101010014/" "Mozilla/5.0"'
         text = weekly.build([ln, go], d, date(2026, 12, 20), {"9784101010014": "吾輩は猫である"})
         self.assertIn("楽天ブックスへのクリック 1回", text)
         self.assertIn("X 1", text)
@@ -636,12 +636,13 @@ class HumanCountTests(unittest.TestCase):
             self._ln("2.2.2.2", "/"),                                                      # ページだけ＝巡回
             self._ln("3.3.3.3", "/book/9784101010014/", ref="https://t.co/x"),            # 参照元あり＝人
             self._ln("4.4.4.4", "/", ua="Googlebot/2.1"),                                  # 名乗るボット
-            self._ln("5.5.5.5", "/", ), self._ln("5.5.5.5", "/go/9784101010014/"),         # クリックした＝人
+            self._ln("5.5.5.5", "/", ), self._ln("5.5.5.5", "/go/9784101010014/", ref="https://bookselect.jp/"),   # クリックした＝人
+            self._ln("6.6.6.6", "/"), self._ln("6.6.6.6", "/go/9784101010014/"),         # 参照元なしで中継ページを読む＝巡回
         ]
         s = ar.summarize(lines, date(2026, 12, 19))
         self.assertEqual(s["visitors"], 3)
         self.assertEqual(s["views"], 3)
-        self.assertEqual(s["raw_views"], 4)
+        self.assertEqual(s["raw_views"], 5)
         self.assertEqual(sum(s["clicks"].values()), 1)
 
 

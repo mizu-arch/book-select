@@ -53,7 +53,7 @@ def source_of(ref: str) -> str:
 
 def summarize(lines: list[str], day: date) -> dict:
     """その日の訪問を数える。名乗らない巡回プログラムを除くため、人とみなすのは次のどれかだけ。
-    ①トップの写真（/hero.jpg）まで読み込んだ  ②楽天ブックスへのリンクを押した  ③SNS・検索などの参照元から来た。"""
+    ①トップの写真（/hero.jpg）まで読み込んだ  ②サイト内のページから楽天ブックスへのリンクを押した  ③SNS・検索などの参照元から来た。"""
     pages_ev: list[tuple[str, str, str]] = []   # (ip, path, source)
     human: set[str] = set()
     clicks: Counter = Counter()
@@ -73,6 +73,9 @@ def summarize(lines: list[str], day: date) -> dict:
             human.add(ip)
             continue
         if path.startswith("/go/") and status == "200":
+            # 人がリンクを押すと、押したページ（bookselect.jp）が参照元に残る。無いものは巡回プログラムの直接の読み込み。
+            if urlparse(ref).netloc.lower().removeprefix("www.") != "bookselect.jp":
+                continue
             clicks[path[4:].strip("/")] += 1
             human.add(ip)
             continue
