@@ -519,7 +519,7 @@ class WeeklyTests(unittest.TestCase):
 
 
 class GoalsTests(unittest.TestCase):
-    GOAL = {"monthly_visitors": 10000, "deadline": "2027-03", "search_growth": 0.30, "sns_share": 0.10}
+    GOAL = {"monthly_visitors": {"2027-01": 500, "2027-02": 1000, "2027-09": 10000}, "search_growth": 0.30, "sns_share": 0.10}
 
     def _days(self, d, start, n, src, pages=None):
         (d / "stats").mkdir(exist_ok=True)
@@ -558,7 +558,7 @@ class GoalsTests(unittest.TestCase):
         text = "\n".join(goals.lines(p))
         self.assertIn("+40%（目標 +30%、達成）", text)
         self.assertIn("3%（目標 10%以上、未達）", text)
-        self.assertIn("の9%", text)
+        self.assertIn("2027年2月の目標 1,000人の90%（最終目標は2027年9月に月10,000人）", text)
 
     def test_first_week_reports_finished_month(self):
         from pipeline import goals
@@ -570,6 +570,23 @@ class GoalsTests(unittest.TestCase):
         self.assertIn("12月の結果", goals.lines(p)[0])
         # 月の最初の7日目までは前の月、8日目からは今の月
         self.assertEqual(goals.progress(d, self.GOAL, date(2027, 1, 8))["month"], date(2027, 1, 1))
+
+    def test_monthly_targets(self):
+        from pipeline import goals
+        self.assertEqual(goals.target_for(self.GOAL, date(2026, 12, 27)), ("2027-01", 500))
+        self.assertEqual(goals.target_for(self.GOAL, date(2027, 2, 1)), ("2027-02", 1000))
+        self.assertEqual(goals.target_for(self.GOAL, date(2028, 1, 1)), ("2027-09", 10000))
+        d = Path(tempfile.mkdtemp())
+        self._days(d, date(2027, 1, 1), 34, {"X": 20})
+        text = "\n".join(goals.lines(goals.progress(d, self.GOAL, date(2027, 2, 4))))
+        self.assertIn("620人。目標 500人の124%（達成）", text)
+        self.assertIn("月600人。2027年2月の目標 1,000人の60%", text)
+
+    def test_repo_goals_file_is_valid(self):
+        from pipeline import goals
+        g = goals.load(Path(__file__).resolve().parent.parent / "config" / "goals.json")
+        self.assertEqual(goals.target_for(g, date(2027, 3, 1)), ("2027-03", 2000))
+        goals.lines(goals.progress(Path(tempfile.mkdtemp()), g, date(2026, 12, 27)))
 
     def test_change_lines_explain_difference(self):
         from pipeline import goals

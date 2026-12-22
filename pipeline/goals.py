@@ -64,6 +64,17 @@ def _month(d: date) -> tuple[date, date]:
     return d.replace(day=1), d.replace(day=monthrange(d.year, d.month)[1])
 
 
+def target_for(goals: dict, month: date) -> tuple[str, int]:
+    """その月の訪問者の目標。まだ目標のない月は次に来る月、全部過ぎたら最後の月のものを使う。"""
+    table = sorted(goals["monthly_visitors"].items())
+    return next((x for x in table if x[0] >= f"{month:%Y-%m}"), table[-1])
+
+
+def _ym(key: str) -> str:
+    y, m = key.split("-")
+    return f"{y}年{int(m)}月"
+
+
 def progress(data: Path, goals: dict, today: date) -> dict:
     """目標ごとの現在地。月の最初の7日間は、終わったばかりの前の月を評価する。"""
     yesterday = today - timedelta(days=1)
@@ -84,18 +95,24 @@ def progress(data: Path, goals: dict, today: date) -> dict:
             "pace": round(week["visitors"] / week["days"] * 30) if week["days"] else None,
             "search": now["groups"]["検索"], "search_growth": growth,
             "sns": now["groups"]["SNS"], "sns_share": now["groups"]["SNS"] / people if people else None,
-            "goals": goals}
+            "month_target": goals["monthly_visitors"].get(f"{first:%Y-%m}") if last < today else None,
+            "pace_target": target_for(goals, today), "goals": goals}
 
 
 def lines(p: dict) -> list[str]:
     g = p["goals"]
-    y, m = g["deadline"].split("-")
     head = f"{p['month'].month}月" + ("の結果" if p["final"] else "のここまで")
     out = [f"■ 目標の進み具合（{head}・{p['days']}日分の記録）"]
     s = f"・訪問者 {p['visitors']:,}人"
-    if p["pace"] is not None:
-        s += f"。直近7日のペースは月{p['pace']:,}人で、目標の月{g['monthly_visitors']:,}人（{y}年{int(m)}月）の{p['pace'] / g['monthly_visitors']:.0%}"
+    if p["month_target"]:
+        ok = "達成" if p["visitors"] >= p["month_target"] else "未達"
+        s += f"。目標 {p['month_target']:,}人の{p['visitors'] / p['month_target']:.0%}（{ok}）"
     out.append(s)
+    key, want = p["pace_target"]
+    last_key, final = max(g["monthly_visitors"].items())
+    if p["pace"] is not None:
+        out.append(f"・直近7日のペースは月{p['pace']:,}人。{_ym(key)}の目標 {want:,}人の{p['pace'] / want:.0%}"
+                   + (f"（最終目標は{_ym(last_key)}に月{final:,}人）" if key != last_key else ""))
     s = f"・検索から {p['search']:,}人"
     if p["search_growth"] is None:
         s += "。前の月と比べられる記録がまだ足りません"
