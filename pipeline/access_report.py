@@ -32,22 +32,28 @@ def source_of(ref: str) -> str:
     host = urlparse(ref).netloc.lower().removeprefix("www.") if ref and ref != "-" else ""
     if not host or host == "bookselect.jp":
         return "直接・その他"
-    if host in ("t.co", "x.com", "twitter.com"):
+    if host in ("t.co", "x.com", "twitter.com", "com.twitter.android"):
         return "X"
     if "threads" in host:
         return "Threads"
-    if "google" in host:
-        return "Google検索"
-    if "yahoo" in host:
+    if host.startswith(("google.", "news.google.")) or "googlequicksearchbox" in host:
+        return "Google検索"   # mail.google.com などは検索ではないので含めない
+    if "search.yahoo" in host:
         return "Yahoo!検索"
+    if host in ("bing.com", "cn.bing.com"):
+        return "Bing検索"
+    if host == "duckduckgo.com":
+        return "DuckDuckGo検索"
     if "instagram" in host:
         return "Instagram"
+    if host == "facebook.com" or host.endswith(".facebook.com"):
+        return "Facebook"
     return host
 
 
 def summarize(lines: list[str], day: date) -> dict:
     """その日の訪問を数える。名乗らない巡回プログラムを除くため、人とみなすのは次のどれかだけ。
-    ①トップの写真（/hero.jpg）まで読み込んだ  ②楽天ブックスへのリンクを押した  ③SNS・検索などの参照元から来た。"""
+    ①トップの写真（/hero.jpg）まで読み込んだ  ②サイト内のページから楽天ブックスへのリンクを押した  ③SNS・検索などの参照元から来た。"""
     pages_ev: list[tuple[str, str, str]] = []   # (ip, path, source)
     human: set[str] = set()
     clicks: Counter = Counter()
@@ -67,6 +73,9 @@ def summarize(lines: list[str], day: date) -> dict:
             human.add(ip)
             continue
         if path.startswith("/go/") and status == "200":
+            # 人がリンクを押すと、押したページ（bookselect.jp）が参照元に残る。無いものは巡回プログラムの直接の読み込み。
+            if urlparse(ref).netloc.lower().removeprefix("www.") != "bookselect.jp":
+                continue
             clicks[path[4:].strip("/")] += 1
             human.add(ip)
             continue
@@ -76,7 +85,7 @@ def summarize(lines: list[str], day: date) -> dict:
         if src != "直接・その他":
             human.add(ip)
         pages_ev.append((ip, path, src))
-    visitors: set[str] = set()
+    came_from: dict[str, str] = {}   # 1人につき1つ。その日の最初の、サイト外の流入元
     sources: Counter = Counter()
     pages: Counter = Counter()
     views = 0
@@ -84,11 +93,12 @@ def summarize(lines: list[str], day: date) -> dict:
         if ip not in human:
             continue
         views += 1
-        visitors.add(ip)
+        if came_from.get(ip, "直接・その他") == "直接・その他":
+            came_from[ip] = src
         pages[path] += 1
         sources[src] += 1
-    return {"views": views, "visitors": len(visitors), "sources": sources, "pages": pages, "clicks": clicks,
-            "raw_views": len(pages_ev)}
+    return {"views": views, "visitors": len(came_from), "sources": sources, "pages": pages, "clicks": clicks,
+            "visitor_sources": Counter(came_from.values()), "raw_views": len(pages_ev)}
 
 
 def report_text(s: dict, day: date, titles: dict | None = None) -> str:

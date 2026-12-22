@@ -6,7 +6,7 @@ import json
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import access_report as ar
+from . import access_report as ar, goals
 
 
 def titles_from_picks(data: Path) -> dict:
@@ -26,12 +26,25 @@ def snapshot(log_dir: Path, data: Path, day: date, lines: list | None = None, on
     s = ar.summarize(lines if lines is not None else ar.read_lines(log_dir), day)
     if only_if_seen and not s.get("raw_views") and not s["clicks"]:
         return {}   # 記録が残っていない日は、すでに保存した数字を消さない
-    rec = {"views": s["views"], "visitors": s["visitors"], "sources": dict(s["sources"]),
-           "clicks": dict(s["clicks"]), "pages": dict(s["pages"])}
     d = data / "stats"
+    f = d / f"{day.isoformat()}.json"
+    if only_if_seen and s["raw_views"] < (goals.load(f) or {}).get("raw_views", 0):
+        return {}   # 古い記録が一部消えた日は、減った数字で上書きしない（月ごとの合計が狂うため）
+    rec = {"views": s["views"], "visitors": s["visitors"], "sources": dict(s["sources"]),
+           "clicks": dict(s["clicks"]), "pages": dict(s["pages"]),
+           "visitor_sources": dict(s["visitor_sources"]), "raw_views": s["raw_views"]}
     d.mkdir(parents=True, exist_ok=True)
-    (d / f"{day.isoformat()}.json").write_text(json.dumps(rec, ensure_ascii=False))
+    f.write_text(json.dumps(rec, ensure_ascii=False))
     return rec
+
+
+def snapshot_recent(log_dir: Path, data: Path, today: date, lines: list | None = None) -> None:
+    """記録が残っている約2週間分を集計し直す。数え方を直した分は、過去の日にも反映される。"""
+    lines = lines if lines is not None else ar.read_lines(log_dir)
+    for i in range(2):
+        snapshot(log_dir, data, today - timedelta(days=i), lines)
+    for i in range(2, 15):
+        snapshot(log_dir, data, today - timedelta(days=i), lines, only_if_seen=True)
 
 
 def load_history(data: Path, today: date, days: int = 30) -> list:
@@ -66,7 +79,8 @@ def _table(rows: list, head: tuple) -> str:
     return f"<table><tr>{th}</tr>{tr}</table>"
 
 
-def render(history: list, titles: dict, sns: dict | None, sales: list | None, updated: str) -> str:
+def render(history: list, titles: dict, sns: dict | None, sales: list | None, updated: str,
+           goal_lines: list | None = None) -> str:
     recs = [(d, r) for d, r in history if r]
     labels = [f"{d.month}/{d.day}" for d, _ in history]
     views = [(r or {}).get("views", 0) for _, r in history]
@@ -106,6 +120,11 @@ def render(history: list, titles: dict, sns: dict | None, sales: list | None, up
     else:
         sns_html = '<p class="mut">ThreadsとXの閲覧数は、まだ接続していません（接続後に自動で表示されます）。</p>'
 
+    goal_html = ""
+    if goal_lines:
+        goal_html = (f"<h2>{html.escape(goal_lines[0].removeprefix('■ '))}</h2><div class=\"card\">"
+                     + "".join(f"<p>{html.escape(x)}</p>" for x in goal_lines[1:]) + "</div>")
+
     css = ("body{margin:0;background:#faf8fb;color:#2a2036;font-family:'Noto Sans JP',system-ui,sans-serif;line-height:1.7}"
            ".w{max-width:960px;margin:0 auto;padding:24px 18px 60px}h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:34px 0 10px}"
            ".mut{color:#6f6679;font-size:13px}.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}"
@@ -116,6 +135,7 @@ def render(history: list, titles: dict, sns: dict | None, sales: list | None, up
 <meta name="robots" content="noindex,nofollow"><title>BOOK SELECT ダッシュボード</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet"><style>{css}</style></head><body><div class="w">
 <h1>BOOK SELECT ダッシュボード</h1><p class="mut">最終更新 {html.escape(updated)}（毎時更新）</p>
+{goal_html}
 <h2>きのう</h2><div class="kp">{kpi("訪問者", f"{y.get('visitors', 0)}人")}{kpi("表示回数", f"{y.get('views', 0)}回")}{kpi("楽天へのクリック", f"{sum((y.get('clicks') or {}).values())}回")}</div>
 <h2>訪問者の推移（30日）</h2><div class="card">{_bars(visitors, labels)}</div>
 <h2>楽天ブックスへのクリックの推移</h2><div class="card">{_bars(clicks_n, labels, "#6f4a8e")}</div>
@@ -126,13 +146,11 @@ def render(history: list, titles: dict, sns: dict | None, sales: list | None, up
 </div></body></html>"""
 
 
-def build(log_dir: Path, data: Path, out_dir: Path, today: date, updated: str) -> bool:
+def build(log_dir: Path, data: Path, out_dir: Path, today: date, updated: str,
+          goals_file: Path = Path("config/goals.json")) -> bool:
     """前日と当日分を集計し直して、ダッシュボードを out_dir に書き出す（公開フォルダの外）。初めて作ったらTrue。"""
-    lines = ar.read_lines(log_dir)
-    for d in (today - timedelta(days=1), today):
-        snapshot(log_dir, data, d, lines)
-    for i in range(2, 15):   # 数え方を直した分を、記録が残っている過去の日にも反映する
-        snapshot(log_dir, data, today - timedelta(days=i), lines, only_if_seen=True)
+    snapshot_recent(log_dir, data, today)
+    g = goals.load(goals_file)
 
     def load(name):
         f = data / name
@@ -144,5 +162,6 @@ def build(log_dir: Path, data: Path, out_dir: Path, today: date, updated: str) -
     page = out_dir / "index.html"
     new = not page.exists()
     page.write_text(render(load_history(data, today), titles_from_picks(data),
-                           load("sns_stats.json"), load("sales.json"), updated))
+                           load("sns_stats.json"), load("sales.json"), updated,
+                           goals.lines(goals.progress(data, g, today)) if g else None))
     return new

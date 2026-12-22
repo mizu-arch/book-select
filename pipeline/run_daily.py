@@ -222,7 +222,9 @@ def main() -> int:
     if log_dir.exists() and weekly.should_run(a.data / "weekly_sent.txt", now_jst.date(), now_jst.hour):
         try:
             titles = {k: v["title"] for k, v in archive.load_history(a.data).items()}
-            text = weekly.run(log_dir, a.data, now_jst.date(), titles).replace('"', "'")
+            specials = {f["slug"]: f["title"] for f in feature.load(a.site_config.parent / "features.json")}
+            text = weekly.run(log_dir, a.data, now_jst.date(), titles, a.site_config.parent / "goals.json",
+                              specials).replace('"', "'")
             notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
             subprocess.run(["sh", str(notify), text], check=False, timeout=60)
         except Exception as e:   # 週報の失敗で本体の処理を止めない
@@ -245,7 +247,8 @@ def main() -> int:
         print("sales import failed:", e)
     if a.site and log_dir.exists():
         try:
-            created = dashboard.build(log_dir, a.data, PRIVATE_DIR, now_jst.date(), now_jst.strftime("%m/%d %H:%M"))
+            created = dashboard.build(log_dir, a.data, PRIVATE_DIR, now_jst.date(), now_jst.strftime("%m/%d %H:%M"),
+                                      a.site_config.parent / "goals.json")
             if created:
                 notify = Path(__file__).resolve().parent.parent / "deploy" / "notify.sh"
                 subprocess.run(["sh", str(notify), "BOOK SELECT ダッシュボードを作りました。パスワードを設定すると https://bookselect.jp/d/ で見られます（設定するまでは誰にも見えません）"],

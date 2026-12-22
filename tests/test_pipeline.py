@@ -1,7 +1,7 @@
 import json
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from pipeline import openbd
@@ -419,7 +419,7 @@ class DashboardTest(unittest.TestCase):
             (t / "logs").mkdir()
             (t / "logs" / "access.log").write_text(
                 '1.1.1.1 - - [16/Dec/2026:10:00:00 +0900] "GET / HTTP/1.1" 200 1 "https://t.co/a" "Mozilla/5.0"\n'
-                '1.1.1.1 - - [16/Dec/2026:10:01:00 +0900] "GET /go/9784101215112/ HTTP/1.1" 200 1 "-" "Mozilla/5.0"\n')
+                '1.1.1.1 - - [16/Dec/2026:10:01:00 +0900] "GET /go/9784101215112/ HTTP/1.1" 200 1 "https://bookselect.jp/" "Mozilla/5.0"\n')
             out = t / "private" / "d"
             self.assertTrue(dashboard.build(t / "logs", t / "data", out, date(2026, 12, 17), "12/17 10:00"))
             self.assertFalse(dashboard.build(t / "logs", t / "data", out, date(2026, 12, 17), "x"))
@@ -510,12 +510,136 @@ class WeeklyTests(unittest.TestCase):
         d = Path(tempfile.mkdtemp())
         (d / "log.jsonl").write_text(json.dumps({"date": "2026-12-19", "candidates": 12, "picked": 8}) + "\n")
         ln = '1.2.3.4 - - [19/Dec/2026:10:00:00 +0900] "GET /book/9784101010014/ HTTP/1.1" 200 5 "https://x.com/a" "Mozilla/5.0"'
-        go = '1.2.3.4 - - [19/Dec/2026:10:01:00 +0900] "GET /go/9784101010014/ HTTP/1.1" 200 5 "-" "Mozilla/5.0"'
+        go = '1.2.3.4 - - [19/Dec/2026:10:01:00 +0900] "GET /go/9784101010014/ HTTP/1.1" 200 5 "https://bookselect.jp/book/9784101010014/" "Mozilla/5.0"'
         text = weekly.build([ln, go], d, date(2026, 12, 20), {"9784101010014": "吾輩は猫である"})
         self.assertIn("楽天ブックスへのクリック 1回", text)
         self.assertIn("X 1", text)
         self.assertIn("判定しません", text)
         self.assertIn("吾輩は猫である", text)
+
+
+class GoalsTests(unittest.TestCase):
+    GOAL = {"monthly_visitors": {"2027-01": 500, "2027-02": 1000, "2027-09": 10000}, "search_growth": 0.30, "sns_share": 0.10}
+
+    def _days(self, d, start, n, src, pages=None):
+        (d / "stats").mkdir(exist_ok=True)
+        for i in range(n):
+            day = start + timedelta(days=i)
+            (d / "stats" / f"{day.isoformat()}.json").write_text(json.dumps(
+                {"visitors": sum(src.values()), "visitor_sources": src, "clicks": {}, "pages": pages or {}}))
+
+    def test_source_groups(self):
+        from pipeline import access_report as ar, goals
+        cases = {"https://www.google.com/": "検索", "https://www.google.co.jp/": "検索",
+                 "android-app://com.google.android.googlequicksearchbox/": "検索",
+                 "https://search.yahoo.co.jp/": "検索", "https://www.bing.com/": "検索",
+                 "https://t.co/a": "SNS", "https://l.threads.com/": "SNS", "https://l.instagram.com/": "SNS",
+                 "https://mail.google.com/": "ほかのサイト", "https://example.com/": "ほかのサイト",
+                 "-": goals.DIRECT, "https://bookselect.jp/x": goals.DIRECT}
+        for ref, want in cases.items():
+            self.assertEqual(goals.group_of(ar.source_of(ref)), want, ref)
+
+    def test_each_visitor_counted_once_by_outside_source(self):
+        from pipeline import access_report as ar
+        ln = lambda ip, path, ref: (f'{ip} - - [19/Dec/2026:10:00:00 +0900] "GET {path} HTTP/1.1" 200 5 "{ref}" "Mozilla/5.0"')
+        s = ar.summarize([ln("1.1.1.1", "/", "https://t.co/x"), ln("1.1.1.1", "/archive/", "https://bookselect.jp/"),
+                          ln("2.2.2.2", "/", "-"), ln("2.2.2.2", "/hero.jpg", "-")], date(2026, 12, 19))
+        self.assertEqual(dict(s["visitor_sources"]), {"X": 1, "直接・その他": 1})
+        self.assertEqual(sum(s["visitor_sources"].values()), s["visitors"])
+
+    def test_progress_mid_month(self):
+        from pipeline import goals
+        d = Path(tempfile.mkdtemp())
+        self._days(d, date(2027, 1, 1), 31, {"Google検索": 10, "X": 2, "直接・その他": 8})
+        self._days(d, date(2027, 2, 1), 14, {"Google検索": 14, "X": 1, "直接・その他": 15})
+        p = goals.progress(d, self.GOAL, date(2027, 2, 15))
+        self.assertEqual((p["month"], p["final"], p["visitors"], p["pace"]), (date(2027, 2, 1), False, 420, 900))
+        self.assertAlmostEqual(p["search_growth"], 0.4)
+        text = "\n".join(goals.lines(p))
+        self.assertIn("+40%（目標 +30%、達成）", text)
+        self.assertIn("3%（目標 10%以上、未達）", text)
+        self.assertIn("2027年2月の目標 1,000人の90%（最終目標は2027年9月に月10,000人）", text)
+
+    def test_first_week_reports_finished_month(self):
+        from pipeline import goals
+        d = Path(tempfile.mkdtemp())
+        self._days(d, date(2026, 12, 17), 18, {"直接・その他": 5})
+        p = goals.progress(d, self.GOAL, date(2027, 1, 3))
+        self.assertEqual((p["month"], p["final"], p["days"]), (date(2026, 12, 1), True, 15))
+        self.assertIsNone(p["search_growth"])
+        self.assertIn("12月の結果", goals.lines(p)[0])
+        # 月の最初の7日目までは前の月、8日目からは今の月
+        self.assertEqual(goals.progress(d, self.GOAL, date(2027, 1, 8))["month"], date(2027, 1, 1))
+
+    def test_monthly_targets(self):
+        from pipeline import goals
+        self.assertEqual(goals.target_for(self.GOAL, date(2026, 12, 27)), ("2027-01", 500))
+        self.assertEqual(goals.target_for(self.GOAL, date(2027, 2, 1)), ("2027-02", 1000))
+        self.assertEqual(goals.target_for(self.GOAL, date(2028, 1, 1)), ("2027-09", 10000))
+        d = Path(tempfile.mkdtemp())
+        self._days(d, date(2027, 1, 1), 34, {"X": 20})
+        text = "\n".join(goals.lines(goals.progress(d, self.GOAL, date(2027, 2, 4))))
+        self.assertIn("620人。目標 500人の124%（達成）", text)
+        self.assertIn("月600人。2027年2月の目標 1,000人の60%", text)
+
+    def test_repo_goals_file_is_valid(self):
+        from pipeline import goals
+        g = goals.load(Path(__file__).resolve().parent.parent / "config" / "goals.json")
+        self.assertEqual(goals.target_for(g, date(2027, 3, 1)), ("2027-03", 2000))
+        goals.lines(goals.progress(Path(tempfile.mkdtemp()), g, date(2026, 12, 27)))
+
+    def test_change_lines_explain_difference(self):
+        from pipeline import goals
+        d = Path(tempfile.mkdtemp())
+        self._days(d, date(2027, 1, 3), 7, {"Google検索": 2, "X": 3}, {"/": 5})
+        self._days(d, date(2027, 1, 10), 7, {"Google検索": 6, "X": 1}, {"/": 5, "/special/award/": 4})
+        text = "\n".join(goals.change_lines(d, date(2027, 1, 17), {}, {"award": "芥川賞"}))
+        self.assertIn("35人 → 49人（+14人、+40%）", text)
+        self.assertIn("Google検索 +28人、X -14人", text)
+        self.assertIn("特集「芥川賞」 +28回", text)
+        self.assertNotIn("トップページ", text)
+
+    def test_no_comparison_when_previous_week_incomplete(self):
+        from pipeline import goals
+        d = Path(tempfile.mkdtemp())
+        self._days(d, date(2026, 12, 17), 10, {"X": 20})
+        text = "\n".join(goals.change_lines(d, date(2026, 12, 27), {}, {}))
+        self.assertIn("まだ比べられません", text)
+        self.assertNotIn("→", text)
+
+    def test_empty_data_does_not_crash(self):
+        from pipeline import goals
+        d = Path(tempfile.mkdtemp())
+        self.assertEqual(len(goals.lines(goals.progress(d, self.GOAL, date(2027, 1, 17)))), 4)
+        goals.change_lines(d, date(2027, 1, 17), {}, {})
+
+    def test_snapshot_keeps_fuller_count_when_log_rotates_away(self):
+        from pipeline import dashboard
+        d = Path(tempfile.mkdtemp())
+        ln = lambda ip: f'{ip} - - [05/Dec/2026:10:00:00 +0900] "GET / HTTP/1.1" 200 5 "https://t.co/a" "Mozilla/5.0"'
+        day = date(2026, 12, 5)
+        dashboard.snapshot(d, d, day, [ln("1.1.1.1"), ln("2.2.2.2")], only_if_seen=True)
+        dashboard.snapshot(d, d, day, [ln("1.1.1.1")], only_if_seen=True)
+        self.assertEqual(json.loads((d / "stats" / "2026-12-05.json").read_text())["visitors"], 2)
+
+    def test_weekly_run_and_dashboard_show_goals(self):
+        from pipeline import dashboard, weekly
+        d = Path(tempfile.mkdtemp())
+        logs = d / "logs"
+        logs.mkdir()
+        (logs / "access.log").write_text('1.1.1.1 - - [19/Dec/2026:10:00:00 +0900] "GET / HTTP/1.1" 200 5 "https://t.co/a" "Mozilla/5.0"\n'
+                                         '9.9.9.9 - - [20/Dec/2026:10:00:00 +0900] "GET / HTTP/1.1" 200 5 "https://t.co/a" "Mozilla/5.0"\n')
+        g = d / "goals.json"
+        g.write_text(json.dumps(self.GOAL))
+        text = weekly.run(logs, d, date(2026, 12, 20), {}, g)
+        self.assertIn("12/13〜12/19", text)
+        self.assertIn("訪問者（日ごとの合計）1人", text)   # 途中の今日は入れない
+        self.assertIn("目標の進み具合", text)
+        self.assertIn("SNS 1", text)
+        dashboard.build(logs, d, d / "out", date(2026, 12, 20), "x", g)
+        self.assertIn("目標の進み具合", (d / "out" / "index.html").read_text())
+        dashboard.build(logs, d, d / "out", date(2026, 12, 20), "x", d / "none.json")
+        self.assertNotIn("目標の進み具合", (d / "out" / "index.html").read_text())
 
 
 class HumanCountTests(unittest.TestCase):
@@ -529,12 +653,13 @@ class HumanCountTests(unittest.TestCase):
             self._ln("2.2.2.2", "/"),                                                      # ページだけ＝巡回
             self._ln("3.3.3.3", "/book/9784101010014/", ref="https://t.co/x"),            # 参照元あり＝人
             self._ln("4.4.4.4", "/", ua="Googlebot/2.1"),                                  # 名乗るボット
-            self._ln("5.5.5.5", "/", ), self._ln("5.5.5.5", "/go/9784101010014/"),         # クリックした＝人
+            self._ln("5.5.5.5", "/", ), self._ln("5.5.5.5", "/go/9784101010014/", ref="https://bookselect.jp/"),   # クリックした＝人
+            self._ln("6.6.6.6", "/"), self._ln("6.6.6.6", "/go/9784101010014/"),         # 参照元なしで中継ページを読む＝巡回
         ]
         s = ar.summarize(lines, date(2026, 12, 19))
         self.assertEqual(s["visitors"], 3)
         self.assertEqual(s["views"], 3)
-        self.assertEqual(s["raw_views"], 4)
+        self.assertEqual(s["raw_views"], 5)
         self.assertEqual(sum(s["clicks"].values()), 1)
 
 

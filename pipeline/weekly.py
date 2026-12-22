@@ -9,7 +9,7 @@ from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import access_report
+from . import access_report, dashboard, goals
 
 MIN_VISITORS_TO_JUDGE = 100   # 1週間の訪問者がこれ未満なら、選び方の効果は判定しない
 
@@ -41,9 +41,10 @@ def _log_stats(data_dir: Path, start: date, end: date) -> dict:
             "max_picked": max((r.get("picked", 0) for r in rows), default=0)}
 
 
-def build(lines: list[str], data_dir: Path, today: date, titles: dict | None = None) -> str:
+def build(lines: list[str], data_dir: Path, today: date, titles: dict | None = None,
+          goal: dict | None = None, specials: dict | None = None) -> str:
     titles = titles or {}
-    days = [today - timedelta(days=i) for i in range(6, -1, -1)]
+    days = [today - timedelta(days=i) for i in range(7, 0, -1)]   # 途中の今日は入れず、昨日までの7日間
     visitors = views = 0
     sources: Counter = Counter()
     clicks: Counter = Counter()
@@ -61,7 +62,11 @@ def build(lines: list[str], data_dir: Path, today: date, titles: dict | None = N
            f"訪問者（日ごとの合計）{visitors}人、表示 {views}回（うち本ごとのページ {book_pages}回）",
            f"楽天ブックスへのクリック {total_clicks}回"
            + (f"（訪問者あたり {total_clicks / visitors:.0%}）" if visitors else "")]
-    if sources:
+    if goal:
+        out += goals.lines(goals.progress(data_dir, goal, today))
+        out += goals.change_lines(data_dir, today, titles, specials or {})
+        out.append("■ 本と選書")
+    elif sources:
         out.append("流入元: " + "、".join(f"{k} {v}" for k, v in sources.most_common(5)))
     if clicks:
         out.append("クリックが多かった本:")
@@ -78,8 +83,11 @@ def build(lines: list[str], data_dir: Path, today: date, titles: dict | None = N
     return "\n".join(out)
 
 
-def run(log_dir: Path, data_dir: Path, today: date, titles: dict | None = None) -> str:
-    text = build(access_report.read_lines(log_dir), data_dir, today, titles)
+def run(log_dir: Path, data_dir: Path, today: date, titles: dict | None = None,
+        goals_file: Path = Path("config/goals.json"), specials: dict | None = None) -> str:
+    lines = access_report.read_lines(log_dir)
+    dashboard.snapshot_recent(log_dir, data_dir, today, lines)
+    text = build(lines, data_dir, today, titles, goals.load(goals_file), specials)
     out = data_dir / "weekly"
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{today.isoformat()}.txt").write_text(text)
