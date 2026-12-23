@@ -22,7 +22,8 @@ a:focus-visible,summary:focus-visible{outline:3px solid var(--berry);outline-off
 .ban{position:relative;margin:14px 0 34px;border-radius:28px;overflow:hidden;color:#fff;padding:clamp(22px,4vw,40px) clamp(22px,5vw,56px) clamp(30px,6vw,64px);min-height:clamp(260px,42vw,420px);display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(100deg,rgba(18,10,8,.78),rgba(18,10,8,.4) 65%,rgba(18,10,8,.25)),url(/hero.jpg) center 40%/cover #3a2c26}
 .logo{display:inline-flex;align-items:center;gap:7px;font-family:Jost,"Noto Sans JP",sans-serif;font-size:clamp(20px,3.4vw,28px);letter-spacing:.03em;line-height:1;color:#fff}
 .logo b{background:#d9253f;font-weight:600;padding:.1em .2em .1em .25em}.logo span{font-weight:300}
-.hero-t{margin:28px 0 8px;font-family:"Noto Sans JP",sans-serif;font-weight:900;font-size:clamp(30px,6.4vw,64px);line-height:1.25;letter-spacing:.02em;text-shadow:0 3px 18px rgba(0,0,0,.45)}
+.hero-t{margin:28px 0 8px;font-family:"Noto Sans JP",sans-serif;font-weight:900;font-size:clamp(30px,6.4vw,64px);line-height:1.2;letter-spacing:.02em;text-shadow:0 3px 18px rgba(0,0,0,.45)}
+.hero-t span{display:inline-block}
 .hero-s{margin:0;color:#fff;opacity:.92;font-size:14.5px;max-width:34em}
 .today{display:grid;grid-template-columns:minmax(180px,300px) 1fr;gap:clamp(20px,5vw,56px);align-items:center;background:var(--wash);border-radius:28px;padding:clamp(22px,4.5vw,52px)}
 .today .cover{width:100%;box-shadow:0 22px 40px rgba(42,32,54,.28)}
@@ -443,6 +444,24 @@ def _specials(features: list[dict] | None) -> str:
     return f'{heading("feature", "特集")}<div class="feat-grid">{cards}</div>'
 
 
+# トップの見出し。一文字ずつ (文字, 大きさ, 上下のずれ, 傾き) を変えて、弾んでいるように見せる。大きさとずれは em。
+HEADLINE = [
+    [("み", .8, -.04, -5), ("ん", .66, .05, 4), ("な", .78, -.08, -3), ("が", .62, .03, 3), ("夢", 1.4, 0, -4),
+     ("中", 1.22, -.03, 4), ("の", .66, 0, 0), ("本", 1.4, 0, -3), ("、", .8, 0, 0)],
+    [("の", 1.05, 0, -5), ("ぞ", .8, .05, 4), ("い", .98, -.06, -4), ("て", .76, .05, 4), ("み", 1.0, -.05, -3),
+     ("な", .78, .04, 4), ("い", 1.0, -.03, -3), ("？", 1.45, 0, 10)],
+]
+
+
+def _headline() -> str:
+    def letter(c: str, size: float, dy: float, deg: float) -> str:
+        margin = ";margin:0 -.12em" if c == "？" else ""   # 全角の「？」は左右の余白が広いので詰める
+        return f'<span style="font-size:{size}em;transform:translateY({dy}em) rotate({deg}deg){margin}">{c}</span>'
+    text = "".join(c for line in HEADLINE for c, *_ in line)
+    lines = "<br>".join("".join(letter(*x) for x in line) for line in HEADLINE)
+    return f'<h1 class="hero-t" aria-label="{text}">{lines}</h1>'
+
+
 def render_site(picks: list[dict], today: date, affiliate_id: str = "", features: list[dict] | None = None) -> str:
     picks = [_display(b) for b in picks]
     if picks:
@@ -452,7 +471,7 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "", features
         body = top + more
     else:
         body = '<p class="hero-s">本日の掲載はありません。</p>'
-    top = f"""{nav("special", "month", "archive")}<section class="ban"><div class="logo" role="img" aria-label="BOOK SELECT"><b>BOOK</b><span>SELECT</span></div><div><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
+    top = f"""{nav("special", "month", "archive")}<section class="ban"><div class="logo" role="img" aria-label="BOOK SELECT"><b>BOOK</b><span>SELECT</span></div><div>{_headline()}
 <p class="hero-s">いま読者やメディアが話題にしている本を、毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。更新: {today.isoformat()}</p>{_hero_promo(features)}</div></section>"""
     main = f"""<main>
 {body}

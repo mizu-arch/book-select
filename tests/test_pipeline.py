@@ -925,6 +925,14 @@ class FeatureTests(unittest.TestCase):
         self.assertIn("/special/akutagawa-naoki-176/", render_site([], TODAY, "", fs))
         self.assertIn("https://bookselect.jp/special/honya-taisho-2027/", sitemap_xml(TODAY, {}, fs))
 
+    def test_headline_reads_as_one_sentence(self):
+        """見出しは一文字ずつ飾るが、文としては元のまま読める。"""
+        import re
+        from pipeline.render import render_site
+        h1 = re.search(r'<h1 class="hero-t" aria-label="(.*?)">(.*?)</h1>', render_site([], TODAY))
+        self.assertEqual(h1.group(1), "みんなが夢中の本、のぞいてみない？")
+        self.assertEqual(re.sub(r"<.*?>", "", h1.group(2)), h1.group(1))
+
     def test_icons_used_are_defined(self):
         """呼び出したアイコンの形が必ず入っている（名前の打ち間違いで空白にならない）。絵文字は使わない。"""
         import re
