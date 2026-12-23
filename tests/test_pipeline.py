@@ -925,6 +925,27 @@ class FeatureTests(unittest.TestCase):
         self.assertIn("/special/akutagawa-naoki-176/", render_site([], TODAY, "", fs))
         self.assertIn("https://bookselect.jp/special/honya-taisho-2027/", sitemap_xml(TODAY, {}, fs))
 
+    def test_icons_used_are_defined(self):
+        """呼び出したアイコンの形が必ず入っている（名前の打ち間違いで空白にならない）。絵文字は使わない。"""
+        import re
+        from pipeline import feature, monthly, render
+        fs = feature.load(Path(__file__).resolve().parent.parent / "config" / "features.json")
+        book = {"title": "本", "isbn": "9784101215112", "evidence": ["読書メーターで言及（2026-12-19・1位）: https://bookmeter.com/"],
+                "days": ["2026-12-19"]}
+        render.SIDEBAR_FEATURES, render.SIDEBAR_MONTHS = fs, ["2026-12"]
+        try:
+            outs = [render.render_site([book, book], TODAY, "", fs), render.archive_page({}), render.book_page(book),
+                    feature.index_page(fs), monthly.month_page("2026-12", [(1, book)]), *(feature.page(f) for f in fs)]
+        finally:
+            render.SIDEBAR_FEATURES, render.SIDEBAR_MONTHS = [], []
+        for out in outs:
+            used, defined = set(re.findall(r'href="#i-([^"]+)"', out)), set(re.findall(r'id="i-([^"]+)"', out))
+            self.assertTrue(used)
+            self.assertLessEqual(used, defined)
+            self.assertNotRegex(out, "[📖🏆📚]")
+        # 種類を決めていない新しい特集にも、アイコンが付く
+        self.assertEqual(render._feature_icon({"slug": "new-one"}), "feature")
+
     def test_sidebar_on_every_page(self):
         from pipeline import feature, render
         from pipeline.render import archive_page, render_site
