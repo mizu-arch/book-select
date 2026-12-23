@@ -10,6 +10,8 @@ import unicodedata
 import urllib.parse
 from datetime import date
 
+from .icons import icon, sprite
+
 CSS = """
 :root{--paper:#fdfcfa;--ink:#3a352f;--sub:#7d766c;--line:#eee8df;--wash:#f8f5ef;--berry:#c05073;--berry-d:#a33f5e}
 *{box-sizing:border-box}
@@ -24,20 +26,21 @@ a:focus-visible,summary:focus-visible{outline:3px solid var(--berry);outline-off
 .hero-s{margin:0;color:#fff;opacity:.92;font-size:14.5px;max-width:34em}
 .today{display:grid;grid-template-columns:minmax(180px,300px) 1fr;gap:clamp(20px,5vw,56px);align-items:center;background:var(--wash);border-radius:28px;padding:clamp(22px,4.5vw,52px)}
 .today .cover{width:100%;box-shadow:0 22px 40px rgba(42,32,54,.28)}
-.stamp{display:inline-block;background:var(--berry);color:#fff;font-size:13px;font-weight:700;padding:3px 14px;border-radius:999px}
+.stamp{display:inline-flex;align-items:center;gap:5px;background:var(--berry);color:#fff;font-size:13px;font-weight:700;padding:3px 14px;border-radius:999px}
 .today h2{margin:12px 0 4px;font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:clamp(26px,4.6vw,42px);line-height:1.35}
 .au{color:var(--sub);font-size:13.5px}
 .quote{margin:18px 0;padding-left:16px;border-left:4px solid var(--berry);font-size:15px}
 .quote small{display:block;color:var(--sub);font-size:12px}
-.shop{display:inline-block;white-space:nowrap;padding:10px 26px;border-radius:999px;background:var(--berry);color:#fff;font-size:14px;font-weight:700}
+.shop{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;padding:10px 26px;border-radius:999px;background:var(--berry);color:#fff;font-size:14px;font-weight:700}
 .shop:hover{background:var(--berry-d)}
 .sec-t{margin:56px 0 18px;font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:clamp(20px,3.4vw,26px)}
+.sec-t.has-ic{display:flex;align-items:center;gap:10px;line-height:1.4}.sec-t .ic{color:var(--berry)}
 .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:34px 22px}
 .bk{display:flex;flex-direction:column}
 .bk .cover{width:100%;box-shadow:0 12px 22px rgba(42,32,54,.2)}
 .bk .shelf-line{height:6px;margin:0 -6px 12px;background:linear-gradient(var(--line),var(--paper));border-radius:0 0 4px 4px}
 .bk h3{margin:0;font-family:"Noto Sans JP",sans-serif;font-weight:700;font-size:16.5px;line-height:1.5}
-.badge{display:inline-block;align-self:flex-start;margin:0 0 8px;font-size:11.5px;font-weight:700;color:var(--berry-d);background:var(--wash);padding:1px 10px;border-radius:999px}
+.badge{display:inline-flex;align-items:center;gap:5px;line-height:1.5;align-self:flex-start;margin:0 0 8px;font-size:11.5px;font-weight:700;color:var(--berry-d);background:var(--wash);padding:3px 10px;border-radius:999px}
 .bk details{margin:8px 0 12px;font-size:12px;color:var(--sub)}
 .bk summary{cursor:pointer;color:var(--ink);font-weight:500}
 .bk ul{margin:6px 0 0;padding-left:1.2em}.bk a.src{text-decoration:underline}
@@ -45,7 +48,8 @@ a:focus-visible,summary:focus-visible{outline:3px solid var(--berry);outline-off
 .cover{display:block;aspect-ratio:2/3;object-fit:cover;border-radius:4px;background:var(--wash)}
 .ph{display:flex;align-items:center;justify-content:center;font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:44px;color:var(--berry-d)}
 .how{margin:56px 0 0;font-size:12px;color:var(--sub)}
-.nav{display:flex;gap:18px;align-items:center;margin:0 0 6px;font-size:13px}.nav a{text-decoration:underline;color:var(--sub)}
+.ic{width:1.25em;height:1.25em;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.25em}
+.nav{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;margin:12px 0 10px;font-size:13px}.nav a{display:inline-flex;align-items:center;gap:6px;color:var(--sub);padding:4px 0}.nav a:hover{color:var(--berry-d)}.nav .ic{color:var(--berry)}
 .bookpage{display:grid;grid-template-columns:minmax(160px,280px) 1fr;gap:clamp(20px,5vw,48px);margin:14px 0 24px}
 .bookpage h1{margin:0 0 4px;font-family:"Noto Sans JP",sans-serif;font-weight:800;font-size:clamp(24px,4.4vw,38px);line-height:1.35}
 .bookpage .cover{width:100%;box-shadow:0 18px 34px rgba(42,32,54,.25)}
@@ -60,32 +64,37 @@ li.row{display:flex;gap:12px;align-items:center;list-style:none;padding:10px 0;b
 .syn{margin:12px 0 0;font-size:14px;line-height:1.85}.bk .syn{margin:8px 0 0;font-size:12.5px;line-height:1.7;color:var(--ink)}
 .more{color:var(--berry-d);text-decoration:underline;font-size:12.5px;white-space:nowrap}
 .note{margin:6px 0 40px;font-size:12px;color:var(--sub)}
-@media (max-width:620px){.bookpage{grid-template-columns:110px 1fr;gap:16px}.today{grid-template-columns:110px 1fr;gap:16px;border-radius:20px}.today .cover{box-shadow:0 10px 20px rgba(42,32,54,.25)}.today{align-items:start}.today .syn{font-size:13.5px;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}.today .blurb{font-size:15px}.shelf{grid-template-columns:repeat(2,1fr);gap:26px 14px}}
+@media (max-width:620px){.bookpage{grid-template-columns:110px 1fr;gap:16px}.today{grid-template-columns:110px minmax(0,1fr);gap:16px;border-radius:20px}.today .cover{box-shadow:0 10px 20px rgba(42,32,54,.25)}.today{align-items:start}.today .syn{font-size:13.5px;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}.today .blurb{font-size:15px}.shelf{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 14px}.bk .shop{padding:7px 12px;font-size:12px;gap:5px}.today .shop{padding:10px 15px;font-size:13px}.bk .badge{font-size:11px;padding:3px 8px}.bk .badge .ic{display:none}}
 @media (prefers-reduced-motion:no-preference){.shop{transition:background .15s}}
 .promo-chips{margin-top:16px;display:flex;gap:9px;flex-wrap:wrap}
 .promo-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);color:#fff;font-size:12.5px;font-weight:700;padding:7px 15px 7px 13px;border-radius:999px}
 .promo-chip:hover{background:rgba(255,255,255,.3)}
 .promo-chip b{font-weight:400;opacity:.8;margin-right:1px}
 .feat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;margin-top:18px}
-.feat-card{display:block;background:var(--wash);border-radius:18px;padding:18px 20px;border-left:4px solid var(--berry)}
-.feat-card .tag{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:var(--berry);padding:2px 10px;border-radius:999px;margin-bottom:8px}
-.feat-card h3{margin:0 0 6px;font-size:16px;font-weight:800;line-height:1.5}
+.feat-card{display:grid;grid-template-columns:auto 1fr;gap:0 14px;align-content:start;background:var(--wash);border-radius:18px;padding:20px}
+.feat-card:hover h3,.side-list a:hover .t{color:var(--berry-d)}
+.feat-card .tile{grid-row:span 3}
+.tile{display:flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;border-radius:12px;background:#fff;color:var(--berry)}
+.tile .ic{width:23px;height:23px}
+.kind{display:block;font-size:11.5px;font-weight:700;color:var(--berry-d);line-height:1.5}
+.feat-card h3{margin:1px 0 6px;font-size:16px;font-weight:800;line-height:1.5}
 .feat-card p{margin:0;font-size:12.5px;color:var(--sub);line-height:1.7}
-.feat-card .go{display:block;margin-top:10px;font-size:12.5px;font-weight:700;color:var(--berry-d)}
 .layout{display:block}
 .side{margin:48px 0 0;font-size:13.5px}
 .side-box{background:var(--wash);border-radius:20px;padding:18px 20px;margin:0 0 16px}
-.side-box h2{margin:0 0 10px;font-size:15px;font-weight:800;padding-left:10px;border-left:4px solid var(--berry);line-height:1.4}
-.side-box ul{margin:0;padding:0;list-style:none}
-.side-box li{padding:7px 0;border-bottom:1px solid var(--line);line-height:1.55}
-.side-box li:last-child{border-bottom:0}
-.side-box li a:hover,.side-more:hover{color:var(--berry-d)}
-.side-box .tag{display:inline-block;margin-right:6px;font-size:10.5px;font-weight:700;color:#fff;background:var(--berry);padding:0 8px;border-radius:999px;vertical-align:1px}
-.side-box p{margin:0;font-size:12.5px;color:var(--sub);line-height:1.75}
-.side-more{display:inline-block;margin-top:8px;font-size:12.5px;font-weight:700;color:var(--berry-d)}
-.side-stamp{display:inline-flex;align-items:center;justify-content:center;width:54px;height:54px;float:right;margin:0 0 6px 10px;border:2px solid #d9253f;border-radius:50%;color:#d9253f;font-size:11px;font-weight:900;line-height:1.15;text-align:center;transform:rotate(-8deg)}
+.side-box h2{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:15.5px;font-weight:800;line-height:1.4}
+.side-box h2 .ic{color:var(--berry);width:20px;height:20px}
+.side-list{margin:0;padding:0;list-style:none}
+.side-list li{border-bottom:1px solid var(--line)}.side-list li:last-child{border-bottom:0}
+.side-list a,.side-list .fact{display:flex;align-items:center;gap:12px;padding:10px 0;line-height:1.5}
+.side-list .t{flex:1;min-width:0}
+.side-list .tile{width:38px;height:38px;border-radius:10px}.side-list .tile .ic{width:20px;height:20px}
+.side-list .fact{font-size:12.5px;color:var(--sub)}.side-list .fact b{display:block;color:var(--ink);font-size:13.5px}
+.side-more:hover{color:var(--berry-d);text-decoration:underline}
+.side-more{display:inline-flex;align-items:center;gap:3px;margin-top:8px;font-size:12.5px;font-weight:700;color:var(--berry-d)}
+.side-stamp{display:inline-flex;align-items:center;justify-content:center;width:54px;height:54px;flex:none;margin:-6px 0 -6px auto;border:2px solid #d9253f;border-radius:50%;color:#d9253f;font-size:11px;font-weight:900;line-height:1.15;text-align:center;transform:rotate(-8deg)}
 @media (max-width:959px){.layout:has(.feat-grid) .side-feat{display:none}}
-@media (min-width:960px){.layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:48px;align-items:start}.side{margin:0;position:sticky;top:20px}.layout .today{grid-template-columns:minmax(160px,240px) 1fr}.layout main>.sec-t:first-child,.layout main>.nav+.sec-t{margin-top:20px}}
+@media (min-width:960px){.layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:48px;align-items:start}.side{margin:0;position:sticky;top:var(--side-top,20px)}.layout .today{grid-template-columns:minmax(160px,240px) 1fr}.layout main>.sec-t:first-child,.layout main>.nav+.sec-t{margin-top:20px}}
 """
 
 
@@ -135,6 +144,10 @@ def _evidence_li(line: str) -> str:
 
 CF_JS = ("function cf(i){var f=i.dataset.fb;if(f){var a=f.split('|');i.dataset.fb=a.slice(1).join('|');i.src=a[0];}"
          "else{var d=document.createElement('div');d.className='cover ph';d.textContent=i.dataset.ph;i.replaceWith(d)}}")
+
+# サイドバーが画面より長いときは、下の端まで見えてから止まるようにする（短いときは上から20pxで止まる）
+SIDE_JS = ("(function(){var s=document.querySelector('.side');function f(){s.style.setProperty('--side-top',"
+           "Math.min(20,innerHeight-s.offsetHeight-20)+'px')}f();addEventListener('resize',f);addEventListener('load',f)})()")
 
 
 def _cover(b: dict) -> str:
@@ -199,7 +212,7 @@ def _sub(b: dict) -> str:
 def _shop(b: dict, affiliate_id: str, label: str = "楽天ブックスで見る") -> str:
     isbn = "".join(c for c in b["isbn"] if c.isdigit())
     link = f"/go/{isbn}/" if isbn else html.escape(rakuten_link(b["isbn"], affiliate_id))
-    return f'<a class="shop" href="{link}" rel="noopener sponsored nofollow">{label}</a>'
+    return f'<a class="shop" href="{link}" rel="noopener sponsored nofollow">{icon("cart")}{label}</a>'
 
 
 def _isbn(b: dict) -> str:
@@ -254,6 +267,29 @@ def _meta(b: dict, short: bool = False) -> str:
     return f'<p class="meta">{" ｜ ".join(parts)}</p>' if parts else ""
 
 
+def _badge(b: dict) -> str:
+    """どこで話題かの小さな見出し。読者の声なら吹き出し、新聞・雑誌などの紹介なら新聞のアイコン。"""
+    name = _source_name(b)
+    mark = "chat" if name.startswith("読書メーター") else "news"
+    return f'<span class="badge">{icon(mark)}{html.escape(name)}</span>'
+
+
+def heading(name: str, text: str, tag: str = "h2", style: str = "") -> str:
+    """アイコン付きの見出し。"""
+    st = f' style="{style}"' if style else ""
+    return f'<{tag} class="sec-t has-ic"{st}>{icon(name)}{html.escape(text)}</{tag}>'
+
+
+_NAV = {"home": ("/", "home", "BOOK SELECT トップ"), "special": ("/special/", "feature", "特集"),
+        "month": ("/month/", "months", "月ごとのまとめ"), "archive": ("/archive/", "history", "過去の掲載")}
+
+
+def nav(*keys: str) -> str:
+    """ページ上部の案内リンク。"""
+    links = "".join(f'<a href="{url}">{icon(ic)}{label}</a>' for url, ic, label in (_NAV[k] for k in keys))
+    return f'<nav class="nav">{links}</nav>'
+
+
 def _hero(b: dict, affiliate_id: str) -> str:
     t = html.escape(b["title"])
     why = "".join(_evidence_li(e) for e in b.get("evidence", []))
@@ -262,7 +298,7 @@ def _hero(b: dict, affiliate_id: str) -> str:
     if b.get("description"):
         more = f'<a class="more" href="/book/{_isbn(b)}/">あらすじを全部読む</a>' if _isbn(b) and len(b["description"]) > 160 else ""
         desc = f'<p class="syn">{html.escape(_short(b["description"], 160))}</p>{more}'
-    return (f'<section class="today">{_cover(b)}<div><span class="stamp">今日の一冊</span>'
+    return (f'<section class="today">{_cover(b)}<div><span class="stamp">{icon("bookmark")}今日の一冊</span>'
             f'<h2>{_title_link(b)}</h2><div class="au">{html.escape(_sub(b))}</div>{_meta(b)}{blurb}{desc}'
             f'<div class="quote">{html.escape(_source_name(b))}<small>どこで話題になっているかは、下のリンクから元の記事で確かめられます</small>'
             f'<ul class="srcs" style="margin:6px 0 0;padding-left:1.2em;font-size:12.5px">{why}</ul></div>'
@@ -273,7 +309,7 @@ def _card(b: dict, affiliate_id: str) -> str:
     t = html.escape(b["title"])
     why = "".join(_evidence_li(e) for e in b.get("evidence", []))
     return (f'<article class="bk">{_cover(b)}<div class="shelf-line"></div>'
-            f'<span class="badge">{html.escape(_source_name(b))}</span>'
+            f'{_badge(b)}'
             f'<h3>{_title_link(b)}</h3><div class="au">{html.escape(_sub(b))}</div>{_meta(b, short=True)}'
             + (f'<p class="syn">{html.escape(_short(b["description"], 70))}</p>' if b.get("description") else "")
             + f'<details><summary>どこで話題？</summary><ul>{why}</ul></details>'
@@ -305,22 +341,33 @@ def _month_label(ym: str) -> str:
     return f"{y}年{int(m)}月"
 
 
+def _tile(name: str) -> str:
+    return f'<span class="tile">{icon(name)}</span>'
+
+
+def _side_link(url: str, mark: str, text: str, kind: str = "") -> str:
+    k = f'<span class="kind">{html.escape(kind)}</span>' if kind else ""
+    return f'<li><a href="{html.escape(url)}">{_tile(mark)}<span class="t">{k}{html.escape(text)}</span></a></li>'
+
+
 def _sidebar() -> str:
     boxes = []
     if SIDEBAR_FEATURES:
-        items = "".join(
-            f'<li><a href="/special/{html.escape(f["slug"])}/"><span class="tag">{html.escape(TAGS.get(f["slug"], "特集"))}</span>'
-            f'{html.escape(f["title"])}</a></li>' for f in SIDEBAR_FEATURES[:8])
-        boxes.append(f'<section class="side-box side-feat"><h2>特集</h2><ul>{items}</ul>'
-                     f'<a class="side-more" href="/special/">特集をすべて見る ›</a></section>')
-    months = "".join(f'<li><a href="/month/{html.escape(ym)}/">{_month_label(ym)}に話題になった本</a></li>'
-                     for ym in SIDEBAR_MONTHS[:3])
-    boxes.append('<section class="side-box"><h2>話題の本をさかのぼる</h2><ul>' + months
-                 + '<li><a href="/month/">月ごとのまとめ</a></li><li><a href="/archive/">過去の掲載（日ごと）</a></li></ul></section>')
-    boxes.append('<section class="side-box"><h2>このサイトについて</h2><span class="side-stamp">毎日<br>8冊</span>'
-                 '<p>新聞・雑誌の書評、読書メーター、ニュースなどで話題になっている本を毎日集め、'
-                 '書誌データで実在を確かめた本だけを、話題になった根拠（出典）とあわせて紹介しています。</p>'
-                 '<a class="side-more" href="/">今日の本を見る ›</a></section>')
+        items = "".join(_side_link(f'/special/{f["slug"]}/', _feature_icon(f), f["title"], TAGS.get(f["slug"], "特集"))
+                        for f in SIDEBAR_FEATURES[:8])
+        boxes.append(f'<section class="side-box side-feat"><h2>{icon("feature")}特集</h2><ul class="side-list">{items}</ul>'
+                     f'<a class="side-more" href="/special/">特集をすべて見る{icon("next")}</a></section>')
+    months = "".join(_side_link(f"/month/{ym}/", "calendar", f"{_month_label(ym)}に話題になった本") for ym in SIDEBAR_MONTHS[:3])
+    boxes.append(f'<section class="side-box"><h2>{icon("book")}話題の本をさかのぼる</h2><ul class="side-list">{months}'
+                 + _side_link("/month/", "months", "月ごとのまとめ")
+                 + _side_link("/archive/", "history", "過去の掲載（日ごと）") + '</ul></section>')
+    facts = "".join(f'<li><div class="fact">{_tile(mark)}<span class="t"><b>{head}</b>{text}</span></div></li>' for mark, head, text in (
+        ("news", "話題の本を毎日集める", "新聞・雑誌の書評、読書メーター、ニュースなどから"),
+        ("check", "実在する本だけを載せる", "書誌データで1冊ずつ確認"),
+        ("link", "話題になった根拠を示す", "どこで取り上げられたか、出典も紹介")))
+    boxes.append(f'<section class="side-box"><h2>このサイトについて<span class="side-stamp">毎日<br>8冊</span></h2>'
+                 f'<ul class="side-list">{facts}</ul>'
+                 f'<a class="side-more" href="/">今日の本を見る{icon("next")}</a></section>')
     return f'<aside class="side" aria-label="サイト内の案内">{"".join(boxes)}</aside>'
 
 
@@ -344,16 +391,16 @@ def _page(title: str, desc: str, canonical: str, body: str, og_title: str = "", 
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Jost:wght@300;600&display=swap" rel="stylesheet">
 <link rel="icon" href="{FAVICON}">
 <style>{CSS}</style>
-<script>{CF_JS}</script></head><body><div class="wrap">
+<script>{CF_JS}</script></head><body>{sprite()}<div class="wrap">
 {top}<div class="layout">{body}
 {_sidebar()}</div>
 {_footer()}
-</div></body></html>
+</div><script>{SIDE_JS}</script></body></html>
 """
 
 
 # ホームの一等地（写真の上）に出す特集。無い場合は特集リストの先頭から選ぶ。短い呼びかけの文を添える。
-PROMO_CHIPS = [("akutagawa-naoki-176", "📖", "今読むべき候補作"), ("book-ranking-2026", "🏆", "今年いちばん売れた本")]
+PROMO_CHIPS = [("akutagawa-naoki-176", "pen", "今読むべき候補作"), ("book-ranking-2026", "trophy", "今年いちばん売れた本")]
 
 
 def _hero_promo(features: list[dict] | None) -> str:
@@ -361,35 +408,39 @@ def _hero_promo(features: list[dict] | None) -> str:
     if not features:
         return ""
     by_slug = {f["slug"]: f for f in features}
-    chosen = [(by_slug[s], icon, label) for s, icon, label in PROMO_CHIPS if s in by_slug]
+    chosen = [(by_slug[s], mark, label) for s, mark, label in PROMO_CHIPS if s in by_slug]
     for f in features:   # 決め打ちの2件が無ければ、先頭から2件を出す
         if len(chosen) >= 2:
             break
         if f not in [c[0] for c in chosen]:
-            chosen.append((f, "📚", "特集"))
+            chosen.append((f, _feature_icon(f), "特集"))
     chips = "".join(
-        f'<a class="promo-chip" href="/special/{html.escape(f["slug"])}/" title="{html.escape(f["title"])}">{icon} {html.escape(label)} ›</a>'
-        for f, icon, label in chosen[:2])
+        f'<a class="promo-chip" href="/special/{html.escape(f["slug"])}/" title="{html.escape(f["title"])}">{icon(mark)}{html.escape(label)}{icon("next")}</a>'
+        for f, mark, label in chosen[:2])
     return f'<div class="promo-chips">{chips}</div>' if chips else ""
 
 
 TAGS = {"akutagawa-naoki-176": "文学賞", "akutagawa-naoki-history": "文学賞", "honya-taisho-2027": "文学賞",
         "honya-taisho-history": "文学賞", "book-ranking-2026": "ランキング", "gensaku-2027": "映像化原作"}
+FEATURE_ICONS = {"honya-taisho-2027": "store", "honya-taisho-history": "store"}   # 書店員が選ぶ賞なので、お店
+TAG_ICONS = {"文学賞": "pen", "ランキング": "trophy", "映像化原作": "film"}
+
+
+def _feature_icon(f: dict) -> str:
+    """特集のアイコン。決めていない新しい特集は、種類から選び、それも無ければ本棚にする。"""
+    return FEATURE_ICONS.get(f["slug"]) or TAG_ICONS.get(TAGS.get(f["slug"], ""), "feature")
 
 
 def _specials(features: list[dict] | None) -> str:
     if not features:
         return ""
-    cards = "".join(
-        f'<a class="feat-card" href="/special/{html.escape(f["slug"])}/">'
-        f'<span class="tag">{html.escape(TAGS.get(f["slug"], "特集"))}</span>'
-        f'<h3>{html.escape(f["title"])}</h3><p>{html.escape(_short(f.get("lead", ""), 60))}</p>'
-        f'<span class="go">くわしく見る ›</span></a>'
-        for f in features)
-    cards += ('<a class="feat-card" href="/month/"><span class="tag">自動更新</span>'
-              '<h3>月ごとの話題の本</h3><p>この1か月でよく取り上げられた本を、月ごとにまとめています。</p>'
-              '<span class="go">くわしく見る ›</span></a>')
-    return f'<h2 class="sec-t">特集</h2><div class="feat-grid">{cards}</div>'
+    def card(url: str, mark: str, kind: str, title: str, text: str) -> str:
+        return (f'<a class="feat-card" href="{html.escape(url)}">{_tile(mark)}<span class="kind">{html.escape(kind)}</span>'
+                f'<h3>{html.escape(title)}</h3><p>{html.escape(text)}</p></a>')
+    cards = "".join(card(f'/special/{f["slug"]}/', _feature_icon(f), TAGS.get(f["slug"], "特集"), f["title"], _short(f.get("lead", ""), 60))
+                    for f in features)
+    cards += card("/month/", "months", "自動更新", "月ごとの話題の本", "この1か月でよく取り上げられた本を、月ごとにまとめています。")
+    return f'{heading("feature", "特集")}<div class="feat-grid">{cards}</div>'
 
 
 def render_site(picks: list[dict], today: date, affiliate_id: str = "", features: list[dict] | None = None) -> str:
@@ -397,11 +448,11 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "", features
     if picks:
         top = _hero(picks[0], affiliate_id)
         rest = "".join(_card(b, affiliate_id) for b in picks[1:])
-        more = f'<h2 class="sec-t">ほかの{len(picks) - 1}冊</h2><div class="shelf">{rest}</div>' if rest else ""
+        more = f'{heading("book", f"ほかの{len(picks) - 1}冊")}<div class="shelf">{rest}</div>' if rest else ""
         body = top + more
     else:
         body = '<p class="hero-s">本日の掲載はありません。</p>'
-    top = f"""<nav class="nav" style="margin-bottom:10px"><a href="/special/">特集</a><a href="/month/">月ごとのまとめ</a><a href="/archive/">過去の掲載</a></nav><section class="ban"><div class="logo" role="img" aria-label="BOOK SELECT"><b>BOOK</b><span>SELECT</span></div><div><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
+    top = f"""{nav("special", "month", "archive")}<section class="ban"><div class="logo" role="img" aria-label="BOOK SELECT"><b>BOOK</b><span>SELECT</span></div><div><h1 class="hero-t">みんなが夢中の本、<br>のぞいてみない？</h1>
 <p class="hero-s">いま読者やメディアが話題にしている本を、毎日8冊。ページをめくる前の「ちょっと気になる」に出会えます。更新: {today.isoformat()}</p>{_hero_promo(features)}</div></section>"""
     main = f"""<main>
 {body}
@@ -428,8 +479,8 @@ def book_page(b: dict, affiliate_id: str = "") -> str:
         when = (f'<p class="au">BOOK SELECTで話題として取り上げた日: {html.escape(b["days"][0])}'
                 + (f"（最後に掲載: {html.escape(b['days'][-1])}）" if b["days"][-1] != b["days"][0] else "") + "</p>")
     sub = _sub(b)
-    body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a><a href="/archive/">過去の掲載</a></nav>'
-            f'<section class="bookpage">{_cover(b)}<div><span class="badge">{html.escape(_source_name(b))}</span>'
+    body = (f'<main>{nav("home", "archive")}'
+            f'<section class="bookpage">{_cover(b)}<div>{_badge(b)}'
             f'<h1>{html.escape(title)}</h1><div class="au">{html.escape(sub)}</div>{_meta(b)}{blurb}{desc}{when}'
             f'<div class="quote">なぜ話題なのか<small>下のリンクから元の記事で確かめられます</small>'
             f'<ul style="margin:6px 0 0;padding-left:1.2em;font-size:12.5px">{why}</ul></div>'
@@ -464,8 +515,8 @@ def archive_page(days: dict[str, list[dict]]) -> str:
             f'<li><a href="/book/{_isbn(b)}/">{html.escape(clean_title(b["title"]))}</a>'
             f'<span class="au">　{html.escape(_sub(b))}</span></li>' for b in books)
         parts.append(f'<h2 class="day">{html.escape(day)}</h2><ul class="alist">{items}</ul>')
-    body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a><a href="/month/">月ごとのまとめ</a><a href="/special/">特集</a></nav>'
-            f'<h1 class="sec-t" style="margin-top:20px">過去の掲載</h1>'
+    body = (f'<main>{nav("home", "month", "special")}'
+            f'{heading("history", "過去の掲載", "h1", "margin-top:20px")}'
             f'{"".join(parts) or "<p>まだ掲載はありません。</p>"}</main>')
     return _page("過去の掲載｜BOOK SELECT", "BOOK SELECTがこれまでに取り上げた、話題の本の一覧です。",
                  "https://bookselect.jp/archive/", body)

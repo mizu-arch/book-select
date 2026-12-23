@@ -7,7 +7,8 @@ import html
 import re
 from pathlib import Path
 
-from .render import _card, _display, _page
+from .render import _card, _display, _page, heading, nav
+from .icons import icon
 
 BASE = "https://bookselect.jp"
 TOP = 20   # 1ページに載せる冊数
@@ -38,15 +39,15 @@ def month_page(ym: str, ranked: list[tuple[int, dict]], affiliate_id: str = "", 
     for i, (n, b) in enumerate(ranked[:TOP], 1):
         card = _card(_display(b), affiliate_id)
         # 小さな見出し（どこで話題か）を、この月の順位と掲載日数に置きかえる。どこで話題かは「どこで話題？」で見られる
-        cards += re.sub(r'<span class="badge">.*?</span>', f'<span class="badge">{i}位（{n}日掲載）</span>', card, count=1)
+        cards += re.sub(r'<span class="badge">.*?</span>', f'<span class="badge">{icon("trophy") if i <= 3 else ""}{i}位（{n}日掲載）</span>', card, count=1)
     others = [m for m in (months or []) if m != ym]
-    nav = "".join(f'<li><a href="/month/{m}/">{_label(m)}に話題になった本</a></li>' for m in others)
-    body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a><a href="/month/">月ごとのまとめ</a><a href="/archive/">過去の掲載</a></nav>'
-            f'<h1 class="sec-t" style="margin-top:20px;font-size:clamp(24px,4.4vw,36px)">{label}に話題になった本</h1>'
+    links = "".join(f'<li><a href="/month/{m}/">{_label(m)}に話題になった本</a></li>' for m in others)
+    body = (f'<main>{nav("home", "month", "archive")}'
+            f'{heading("calendar", f"{label}に話題になった本", "h1", "margin-top:20px;font-size:clamp(24px,4.4vw,36px)")}'
             f'<p class="syn">BOOK SELECTが{label}に取り上げた本を、掲載した日数の多い順に並べました。'
             f'新聞・雑誌の書評、読書メーター、ニュースなどで、くり返し話題になった本ほど上に来ます。</p>'
             f'<div class="shelf" style="margin-top:24px">{cards or "<p>まだ掲載はありません。</p>"}</div>'
-            + (f'<h2 class="sec-t">ほかの月</h2><ul class="alist">{nav}</ul>' if nav else "")
+            + (f'{heading("months", "ほかの月")}<ul class="alist">{links}</ul>' if links else "")
             + f'</main>')
     top3 = "、".join(f"『{_display(b)['title']}』" for _, b in ranked[:3])
     desc = f"{label}に新聞・雑誌の書評や読書メーターなどで話題になった本を、掲載日数の多い順に紹介。{top3}ほか。"
@@ -56,8 +57,8 @@ def month_page(ym: str, ranked: list[tuple[int, dict]], affiliate_id: str = "", 
 def index_page(months: dict[str, list]) -> str:
     items = "".join(f'<li><a href="/month/{ym}/">{_label(ym)}に話題になった本</a>'
                     f'<span class="au">　{len(r)}冊</span></li>' for ym, r in months.items())
-    body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a><a href="/archive/">過去の掲載</a></nav>'
-            f'<h1 class="sec-t" style="margin-top:20px">月ごとのまとめ</h1><ul class="alist">{items}</ul></main>')
+    body = (f'<main>{nav("home", "archive")}'
+            f'{heading("months", "月ごとのまとめ", "h1", "margin-top:20px")}<ul class="alist">{items}</ul></main>')
     return _page("月ごとの話題の本｜BOOK SELECT", "BOOK SELECTが毎月取り上げた話題の本を、月ごとにまとめています。",
                  f"{BASE}/month/", body)
 

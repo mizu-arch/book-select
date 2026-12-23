@@ -8,7 +8,8 @@ import html
 import json
 from pathlib import Path
 
-from .render import _cover, _page, _shop, rakuten_link
+from .render import _cover, _feature_icon, _page, _shop, heading, nav, rakuten_link
+from .icons import icon
 
 BASE = "https://bookselect.jp"
 
@@ -30,7 +31,7 @@ def _item(it: dict, affiliate_id: str) -> str:
         shop = ""   # 文芸誌に載っただけで、まだ本になっていない
     else:
         url = rakuten_link(f"{title} {author}", affiliate_id)
-        shop = f'<a class="shop" href="{html.escape(url)}" rel="noopener sponsored nofollow">楽天ブックスで探す</a>'
+        shop = f'<a class="shop" href="{html.escape(url)}" rel="noopener sponsored nofollow">{icon("cart")}楽天ブックスで探す</a>'
     w = it.get("winner")
     win = f'<span class="stamp">{html.escape(w if isinstance(w, str) else "受賞")}</span> ' if w else ""
     lines = [x for x in (it.get("where", ""), it.get("book", "")) if x]
@@ -90,13 +91,13 @@ def page(f: dict, affiliate_id: str = "") -> str:
         groups += f'<h2 class="sec-t">{html.escape(g["name"])}</h2>{about}<div class="shelf" style="margin-top:18px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">{cards}</div>'
     rel = "".join(f'<li><a href="/special/{html.escape(slug)}/">{html.escape(t)}</a></li>' for t, slug in f.get("related", []))
     if rel:
-        groups += f'<h2 class="sec-t">あわせて読みたい特集</h2><ul class="alist">{rel}</ul>'
+        groups += f'{heading("feature", "あわせて読みたい特集")}<ul class="alist">{rel}</ul>'
     srcs = "".join(f'<li><a href="{html.escape(u)}" rel="noopener nofollow" style="text-decoration:underline">{html.escape(t)}</a></li>'
                    for t, u in f.get("sources", []) if u.startswith("https://"))
-    body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a><a href="/special/">特集</a><a href="/archive/">過去の掲載</a></nav>'
-            f'<h1 class="sec-t" style="margin-top:20px;font-size:clamp(24px,4.4vw,36px)">{html.escape(f["title"])}</h1>'
+    body = (f'<main>{nav("home", "special", "archive")}'
+            f'{heading(_feature_icon(f), f["title"], "h1", "margin-top:20px;font-size:clamp(24px,4.4vw,36px)")}'
             f'<p class="syn">{html.escape(f["lead"])}</p>'
-            + (f'<div class="quote">日程<ul style="margin:6px 0 0;padding-left:1.2em;font-size:14px">{sched}</ul>'
+            + (f'<div class="quote">{icon("calendar")} 日程<ul style="margin:6px 0 0;padding-left:1.2em;font-size:14px">{sched}</ul>'
                f'<small>{html.escape(f.get("result_note", ""))}</small></div>' if sched else "")
             + f'{groups}'
             f'<div class="how">出典（{html.escape(f.get("updated", ""))} 確認）<ul style="margin:4px 0 0;padding-left:1.2em">{srcs}</ul></div>'
@@ -108,8 +109,8 @@ def page(f: dict, affiliate_id: str = "") -> str:
 def index_page(features: list[dict]) -> str:
     items = "".join(f'<li><a href="/special/{html.escape(f["slug"])}/">{html.escape(f["title"])}</a>'
                     f'<span class="au">　{html.escape(f.get("updated", ""))} 更新</span></li>' for f in features)
-    body = (f'<main><nav class="nav"><a href="/">BOOK SELECT トップ</a><a href="/archive/">過去の掲載</a></nav>'
-            f'<h1 class="sec-t" style="margin-top:20px">特集</h1><ul class="alist">{items}</ul></main>')
+    body = (f'<main>{nav("home", "archive")}'
+            f'{heading("feature", "特集", "h1", "margin-top:20px")}<ul class="alist">{items}</ul></main>')
     return _page("特集｜BOOK SELECT", "芥川賞・直木賞・本屋大賞など、話題の文学賞の候補作と受賞作をまとめた特集ページです。",
                  f"{BASE}/special/", body)
 
