@@ -398,7 +398,7 @@ class AccessReportTest(unittest.TestCase):
             L("3.3.3.3", "/", "-", "Googlebot/2.1"),
             L("4.4.4.4", "/hero.jpg", "-", "Mozilla/5.0"),
             L("5.5.5.5", "/", "-", "Mozilla/5.0", t="15/Dec/2026:10:00:00 +0900"),
-            L("6.6.6.6", "/go/9784101215112/", "https://bookselect.jp/", "Mozilla/5.0"),
+            L("1.1.1.1", "/go/9784101215112/", "https://bookselect.jp/", "Mozilla/5.0"),
         ]
         s = ar.summarize(lines, date(2026, 12, 16))
         self.assertEqual((s["views"], s["visitors"]), (3, 2))
@@ -653,14 +653,52 @@ class HumanCountTests(unittest.TestCase):
             self._ln("2.2.2.2", "/"),                                                      # ページだけ＝巡回
             self._ln("3.3.3.3", "/book/9784101010014/", ref="https://t.co/x"),            # 参照元あり＝人
             self._ln("4.4.4.4", "/", ua="Googlebot/2.1"),                                  # 名乗るボット
-            self._ln("5.5.5.5", "/", ), self._ln("5.5.5.5", "/go/9784101010014/", ref="https://bookselect.jp/"),   # クリックした＝人
+            self._ln("5.5.5.5", "/", ), self._ln("5.5.5.5", "/go/9784101010014/", ref="https://bookselect.jp/"),   # 写真を読まずリンクだけ開く＝巡回
             self._ln("6.6.6.6", "/"), self._ln("6.6.6.6", "/go/9784101010014/"),         # 参照元なしで中継ページを読む＝巡回
         ]
         s = ar.summarize(lines, date(2026, 12, 19))
-        self.assertEqual(s["visitors"], 3)
-        self.assertEqual(s["views"], 3)
+        self.assertEqual(s["visitors"], 2)
+        self.assertEqual(s["views"], 2)
         self.assertEqual(s["raw_views"], 5)
-        self.assertEqual(sum(s["clicks"].values()), 1)
+        self.assertEqual(sum(s["clicks"].values()), 0)
+
+    SITE = "https://bookselect.jp/"
+
+    def _go(self, ip, n, hms="10:00:00"):
+        return self._ln(ip, f"/go/{9784000000000 + n}/", ref=self.SITE).replace("10:00:00", hms)
+
+    def _clicks(self, lines):
+        from pipeline import access_report as ar
+        s = ar.summarize(lines, date(2026, 12, 19))
+        return sum(s["clicks"].values()), s["visitors"]
+
+    def test_crawler_claiming_site_referer_is_not_counted(self):
+        one_ip = [self._ln("1.1.1.1", "/")] + [self._go("1.1.1.1", i) for i in range(40)]
+        self.assertEqual(self._clicks(one_ip), (0, 0))
+        many_ips = [self._ln("1.1.1.1", "/")] + [self._go(f"2.2.2.{i}", i) for i in range(40)]
+        self.assertEqual(self._clicks(many_ips), (0, 0))
+
+    def test_burst_is_not_counted_even_with_photo(self):
+        page = [self._ln("1.1.1.1", "/"), self._ln("1.1.1.1", "/hero.jpg")]
+        self.assertEqual(self._clicks(page + [self._go("1.1.1.1", i, f"10:0{i}:00") for i in range(5)]), (5, 1))
+        self.assertEqual(self._clicks(page + [self._go("1.1.1.1", i, f"10:0{i}:00") for i in range(6)]), (0, 1))
+        slow = [self._go("1.1.1.1", i, f"1{i}:00:00") for i in range(6)]      # 時間をあけて見た人は残す
+        self.assertEqual(self._clicks(page + slow[::-1]), (6, 1))              # 記録の並び順によらない
+
+    def test_same_person_same_book_counted_once(self):
+        page = [self._ln("1.1.1.1", "/", ref="https://t.co/x"), self._ln("2.2.2.2", "/hero.jpg"), self._ln("2.2.2.2", "/")]
+        taps = [self._go("1.1.1.1", 1), self._go("1.1.1.1", 1, "12:00:00"), self._go("2.2.2.2", 1)]
+        self.assertEqual(self._clicks(page + taps), (2, 2))
+
+    def test_dashboard_compares_site_and_rakuten_clicks(self):
+        from pipeline import dashboard
+        hist = [(date(2026, 12, 24), {"visitors": 7, "clicks": {"9784101010014": 3}}),
+                (date(2026, 12, 25), {"visitors": 1, "clicks": {}})]
+        sales = [{"date": "2026-12-24", "clicks": 2, "orders": 0, "amount": 0, "reward": 0}]
+        page = dashboard.render(hist, {}, None, sales, "x")
+        self.assertIn("<td>12/24</td><td>3</td><td>2</td>", page)
+        self.assertIn("<td>12/25</td><td>0</td><td>未取得</td>", page)
+        self.assertIn("未取得", dashboard.render(hist, {}, None, None, "x"))
 
 
 class CoverTests(unittest.TestCase):

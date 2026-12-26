@@ -98,6 +98,13 @@ def render(history: list, titles: dict, sns: dict | None, sales: list | None, up
     src_rows = sorted(src.items(), key=lambda x: -x[1])[:8]
     clk_rows = [(titles.get(k, k), v) for k, v in sorted(clk.items(), key=lambda x: -x[1])[:10]]
 
+    # 楽天側のクリック数（成果CSV）。サイト側の数字と大きく違えば、巡回プログラムの混入などに気づける。
+    rakuten = {s["date"]: s.get("clicks", 0) for s in sales or []}
+    both = [(f"{d.month}/{d.day}", sum((r.get("clicks") or {}).values()), rakuten.get(d.isoformat(), "未取得"))
+            for d, r in recs[-14:][::-1]]
+    both_html = ('<p class="mut">サイト側は、人が押したとみられるものだけを数えています。楽天側は楽天アフィリエイトの集計で、'
+                 '毎日昼に取り込みます。</p>' + _table(both, ("日付", "サイト側", "楽天側")))
+
     def kpi(label: str, val: str) -> str:
         return f'<div class="k"><div class="kv">{html.escape(val)}</div><div class="kl">{html.escape(label)}</div></div>'
 
@@ -139,6 +146,7 @@ def render(history: list, titles: dict, sns: dict | None, sales: list | None, up
 <h2>きのう</h2><div class="kp">{kpi("訪問者", f"{y.get('visitors', 0)}人")}{kpi("表示回数", f"{y.get('views', 0)}回")}{kpi("楽天へのクリック", f"{sum((y.get('clicks') or {}).values())}回")}</div>
 <h2>訪問者の推移（30日）</h2><div class="card">{_bars(visitors, labels)}</div>
 <h2>楽天ブックスへのクリックの推移</h2><div class="card">{_bars(clicks_n, labels, "#6f4a8e")}</div>
+<h2>クリック数の見比べ（サイト側と楽天側）</h2><div class="card">{both_html}</div>
 <h2>よくクリックされた本（30日）</h2><div class="card">{_table(clk_rows, ("本", "クリック"))}</div>
 <h2>流入元（30日）</h2><div class="card">{_table(src_rows, ("流入元", "訪問"))}</div>
 <h2>SNSの閲覧数</h2><div class="card">{sns_html}</div>

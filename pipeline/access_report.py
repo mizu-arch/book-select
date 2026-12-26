@@ -12,6 +12,8 @@ from zoneinfo import ZoneInfo
 JST = ZoneInfo("Asia/Tokyo")
 LINE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+)[^"]*" (\d{3}) \S+ "([^"]*)" "([^"]*)"')
 BOT = re.compile(r"bot|spider|crawl|slurp|curl|python|wget|monitor|uptime|headless|preview|facebookexternalhit", re.I)
+BURST_WINDOW = timedelta(minutes=10)   # この時間内に
+BURST_BOOKS = 5                         # この冊数を超えて中継ページを開いたら、巡回プログラムとみなす
 ASSET = re.compile(r"\.(png|jpe?g|gif|svg|ico|css|js|txt|xml|webp|woff2?)$", re.I)
 
 
@@ -51,12 +53,34 @@ def source_of(ref: str) -> str:
     return host
 
 
+def _is_burst(taps: list[tuple[datetime, str]]) -> bool:
+    """短い時間に何冊ものリンクを開いているか。"""
+    taps = sorted(taps)
+    start = 0
+    for end in range(len(taps)):
+        while taps[end][0] - taps[start][0] > BURST_WINDOW:
+            start += 1
+        if len({isbn for _, isbn in taps[start:end + 1]}) > BURST_BOOKS:
+            return True
+    return False
+
+
+def _count_clicks(taps: dict[str, list[tuple[datetime, str]]], human: set[str]) -> Counter:
+    """人が押したとみられるクリックだけを、同じ人・同じ本は1日1回として数える。"""
+    clicks: Counter = Counter()
+    for ip, t in taps.items():
+        if ip in human and not _is_burst(t):
+            clicks.update({isbn for _, isbn in t})
+    return clicks
+
+
 def summarize(lines: list[str], day: date) -> dict:
-    """その日の訪問を数える。名乗らない巡回プログラムを除くため、人とみなすのは次のどれかだけ。
-    ①トップの写真（/hero.jpg）まで読み込んだ  ②サイト内のページから楽天ブックスへのリンクを押した  ③SNS・検索などの参照元から来た。"""
+    """その日の訪問を数える。名乗らない巡回プログラムを除くため、人とみなすのは次のどちらかだけ。
+    ①ページの写真（/hero.jpg）まで読み込んだ  ②SNS・検索などの参照元から来た。
+    楽天ブックスへのリンクを開いただけでは人とみなさない（参照元を名乗って全リンクを開く巡回プログラムがあるため）。"""
     pages_ev: list[tuple[str, str, str]] = []   # (ip, path, source)
     human: set[str] = set()
-    clicks: Counter = Counter()
+    taps: dict[str, list[tuple[datetime, str]]] = {}   # ip → 楽天ブックスへのリンクを開いた時刻と本
     for ln in lines:
         m = LINE.match(ln)
         if not m:
@@ -76,8 +100,7 @@ def summarize(lines: list[str], day: date) -> dict:
             # 人がリンクを押すと、押したページ（bookselect.jp）が参照元に残る。無いものは巡回プログラムの直接の読み込み。
             if urlparse(ref).netloc.lower().removeprefix("www.") != "bookselect.jp":
                 continue
-            clicks[path[4:].strip("/")] += 1
-            human.add(ip)
+            taps.setdefault(ip, []).append((when, path[4:].strip("/")))
             continue
         if status != "200" or ASSET.search(path):
             continue
@@ -85,6 +108,7 @@ def summarize(lines: list[str], day: date) -> dict:
         if src != "直接・その他":
             human.add(ip)
         pages_ev.append((ip, path, src))
+    clicks = _count_clicks(taps, human)
     came_from: dict[str, str] = {}   # 1人につき1つ。その日の最初の、サイト外の流入元
     sources: Counter = Counter()
     pages: Counter = Counter()
