@@ -1047,10 +1047,103 @@ class FeatureTests(unittest.TestCase):
         h = feature.page(fs["honya-taisho-history"])
         self.assertIn("博士の愛した数式", h)
         self.assertIn("2026年（第23回）", h)
-        self.assertEqual(len(fs["honya-taisho-history"]["groups"][0]["items"]), 23)
+        self.assertGreaterEqual(len(fs["honya-taisho-history"]["groups"][0]["items"]), 23)   # 毎年4月に1作増える
         a = feature.page(fs["akutagawa-naoki-history"])
         self.assertIn("受賞作なし", a)
         self.assertIn("/special/akutagawa-naoki-176/", a)
+
+
+class BookFactsTests(unittest.TestCase):
+    CONFIG = Path(__file__).resolve().parent.parent / "config"
+
+    def page(self, b, known=None, labels=None):
+        import re
+        from pipeline import render
+        render.BOOK_FACTS, render.BOOK_LABELS = known or {}, labels or {}
+        try:
+            out = render.book_page(dict({"isbn": GOOD_ISBN, "publisher": "新潮社", "evidence": []}, **b))
+        finally:
+            render.BOOK_FACTS, render.BOOK_LABELS = {}, {}
+        return re.search("<title>(.*?)</title>", out).group(1), out
+
+    def test_title_uses_only_confirmed_words(self):
+        """文庫・あらすじ・受賞・映像化は、確かめられた本の題名にだけ入る。"""
+        t, out = self.page({"title": "火車", "author": "宮部,みゆき,1960-"})
+        self.assertEqual(t, "『火車』宮部みゆき｜話題の理由と本の情報｜BOOK SELECT")
+        for word in ("文庫", "受賞", "ドラマ", "映画"):
+            self.assertNotIn(word, out.split("<main>")[1].split("</main>")[0])
+        known = {GOOD_ISBN: {"facts": [{"word": "ドラマ化", "text": "2011年にドラマになりました。",
+                                         "sources": [["新潮社", "https://www.shinchosha.co.jp/x"], ["悪い", "javascript:1"]]}]}}
+        t, out = self.page({"title": "火車", "author": "宮部,みゆき,1960-", "description": "あ" * 120}, known,
+                           {GOOD_ISBN: "新潮文庫"})
+        self.assertEqual(t, "『火車』宮部みゆき（新潮文庫）のあらすじ｜ドラマ化｜BOOK SELECT")
+        self.assertIn("2011年にドラマになりました。", out)
+        self.assertIn("https://www.shinchosha.co.jp/x", out)
+        self.assertNotIn("javascript:1", out)
+        # 宣伝文だけの短い紹介や、企画の説明だけの本は「あらすじ」と書かない
+        self.assertNotIn("あらすじ", self.page({"title": "本", "description": "あ" * 60})[0])
+        self.assertNotIn("あらすじ", self.page({"title": "本", "description": "あ" * 300}, {GOOD_ISBN: {"synopsis": False}})[0])
+
+    def test_first_author_formats(self):
+        from pipeline.render import _first_author
+        for raw, want in (("三浦／しをん", "三浦しをん"), ("夏目 漱石", "夏目漱石"), ("黒江,哲郎,1958- 藤田,直央,1972-", "黒江哲郎"),
+                          ("ジョー・キャラハン 吉野弘人", "ジョー・キャラハン"), ("Keyes,Daniel,1927-2014 小尾,芙佐,1932-", "Daniel Keyes"),
+                          ("夏目漱石／著", "夏目漱石"), ("乙一", "乙一"), ("", "")):
+            self.assertEqual(_first_author(raw), want, raw)
+
+    def test_labels_are_cached_and_never_stop_the_run(self):
+        from pipeline import facts
+        store = Path(tempfile.mkdtemp()) / "labels.json"
+        calls = []
+        def fetch(url):
+            calls.append(url)
+            return json.dumps([{"summary": {"isbn": GOOD_ISBN, "series": "朝日新書１０８１"}}, None])
+        self.assertEqual(facts.labels({GOOD_ISBN}, store, fetch), {GOOD_ISBN: "朝日新書"})
+        facts.labels({GOOD_ISBN}, store, fetch)
+        self.assertEqual(len(calls), 1)
+        def boom(url):
+            raise OSError("x")
+        self.assertEqual(facts.labels({GOOD_ISBN, "9784120060694"}, store, boom), {GOOD_ISBN: "朝日新書"})
+        self.assertEqual(facts.clean_label("ハヤカワ文庫 NV"), "ハヤカワ文庫NV")
+        self.assertEqual(facts.form({"publisher": "新潮文庫", "bookmeter": {"binding": "文庫"}}), "新潮文庫")
+        self.assertEqual(facts.form({"bookmeter": {"binding": "ハードカバー"}}, "ジャンプコミックス"), "単行本")
+
+    def test_config_facts_have_sources(self):
+        from pipeline import facts
+        known = facts.load(self.CONFIG / "book_facts.json")
+        self.assertTrue(known)
+        for isbn, v in known.items():
+            self.assertTrue(isbn13_valid(isbn), isbn)
+            for f in v["facts"]:
+                self.assertTrue(f["word"] and f["text"].endswith("。") and f["sources"], isbn)
+                for _, url in f["sources"]:
+                    self.assertTrue(url.startswith("https://"), url)
+
+    def test_prize_result_flows_into_feature_and_book_pages(self):
+        """1/20の発表の反映：2作受賞・受賞作なしのどちらでも、特集と本のページが正しく出る。"""
+        from pipeline import facts, feature, render
+        def book(t, isbn):
+            return {"title": t, "author": "著者", "where": "", "isbn": isbn, "book": "単行本"}
+        aku = {"name": "芥川賞 候補作", "items": [{"title": "短編", "author": "著者", "where": "「新潮」12月号", "isbn": ""}]}
+        nao = {"name": "直木賞 候補作", "items": [book("蒼羽さん事件", "9784120060694"), book("誰が首", "9784163921440"),
+                                              book("残火", "9784488029531")]}
+        last = {"name": "前回（第175回・2026年7月）の受賞作", "items": [dict(book("ゾンビ回収婦", "9784065441121"), where="芥川賞")]}
+        f = {"slug": "akutagawa-naoki-176", "title": "第176回 芥川賞・直木賞", "lead": "l", "description": "d",
+             "groups": [aku, nao, last]}
+        self.assertIn("今読むべき候補作", render._hero_promo([f]))
+        before = facts.prize_facts([f])
+        self.assertEqual(before["9784120060694"][0]["word"], "第176回直木賞候補作")
+        self.assertNotIn("9784065441121", before)   # 前回の受賞作は、今回の賞として扱わない
+        nao["items"][0]["winner"] = nao["items"][1]["winner"] = True
+        aku["items"].insert(0, {"title": "受賞作なし", "author": "", "isbn": "", "none": True})
+        self.assertIn("受賞作の発表", render._hero_promo([f]))
+        out = feature.page(f)
+        self.assertEqual(out.count('<span class="stamp">受賞</span>'), 2)
+        self.assertEqual(out.count("<h3>受賞作なし</h3>"), 1)
+        self.assertNotIn("sitem=%E5%8F%97%E8%B3%9E%E4%BD%9C%E3%81%AA%E3%81%97", out)   # 「受賞作なし」を楽天で探させない
+        after = facts.merge(facts.load(self.CONFIG / "book_facts.json"), facts.prize_facts([f]))
+        self.assertEqual(after[nao["items"][0]["isbn"]]["facts"][0]["word"], "第176回直木賞受賞作")
+        self.assertEqual(after[nao["items"][2]["isbn"]]["facts"][0]["word"], "第176回直木賞候補作")
 
 
 class MonthlyTests(unittest.TestCase):

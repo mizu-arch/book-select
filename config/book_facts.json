@@ -1,0 +1,41 @@
+{
+ "_note": "本のページの題名と紹介文に入れる、受賞・映像化などの事実。synopsis が false の本は、内容紹介が企画の説明だけなので、題名で「あらすじ」と書かない。出典のページを開いて確かめたものだけを書く。word は題名に入れる短い言葉、text は紹介文に入れる1文。芥川賞・直木賞の候補作と受賞作は features.json の特集から自動で付くので、ここには書かない。",
+ "books": [
+  {"title": "カフネ", "isbn": ["9784065350263", "9784065445846"], "facts": [
+   {"word": "2025年本屋大賞", "text": "2025年本屋大賞の大賞受賞作です。", "sources": [["BOOK SELECT 本屋大賞 歴代大賞 一覧", "https://bookselect.jp/special/honya-taisho-history/"]]},
+   {"word": "ドラマ原作", "text": "2027年1月期の日本テレビのドラマ『カフネ』の原作です。", "sources": [["BOOK SELECT 2027年 ドラマ・映画の原作小説まとめ", "https://bookselect.jp/special/gensaku-2027/"]]}]},
+  {"title": "イン・ザ・メガチャーチ", "isbn": ["9784296121045"], "facts": [
+   {"word": "2026年本屋大賞", "text": "2026年本屋大賞の大賞受賞作です。", "sources": [["BOOK SELECT 本屋大賞 歴代大賞 一覧", "https://bookselect.jp/special/honya-taisho-history/"]]}]},
+  {"title": "カフェーの帰り道", "isbn": ["9784488029364"], "facts": [
+   {"word": "第174回直木賞受賞作", "text": "第174回直木賞の受賞作です。", "sources": [["BOOK SELECT 芥川賞・直木賞 歴代受賞作 一覧", "https://bookselect.jp/special/akutagawa-naoki-history/"]]}]},
+  {"title": "葉桜の季節に君を想うということ", "isbn": ["9784167733018"], "facts": [
+   {"word": "日本推理作家協会賞・本格ミステリ大賞", "text": "第57回日本推理作家協会賞と第4回本格ミステリ大賞を受賞しています。", "sources": [["文藝春秋の書籍ページ", "https://books.bunshun.jp/ud/book/num/9784167733018"]]}]},
+  {"title": "火車", "isbn": ["9784101369181"], "facts": [
+   {"word": "山本周五郎賞", "text": "第6回山本周五郎賞を受賞しています。", "sources": [["新潮社の書籍ページ", "https://www.shinchosha.co.jp/book/136918/"]]},
+   {"word": "ドラマ化", "text": "2011年にテレビドラマ『火車』になりました。", "sources": [["新潮社の書籍ページ", "https://www.shinchosha.co.jp/book/136918/"]]}]},
+  {"title": "イノセント・デイズ", "isbn": ["9784101206912"], "facts": [
+   {"word": "日本推理作家協会賞", "text": "第68回日本推理作家協会賞（長編及び連作短編集部門）を受賞しています。", "sources": [["新潮社の書籍ページ", "https://www.shinchosha.co.jp/book/120691/"]]},
+   {"word": "ドラマ化", "text": "2018年にWOWOWの連続ドラマ『イノセント・デイズ』になりました。", "sources": [["新潮社の書籍ページ", "https://www.shinchosha.co.jp/book/120691/"]]}]},
+  {"title": "一次元の挿し木", "isbn": ["9784299064042"], "facts": [
+   {"word": "『このミス』大賞・文庫グランプリ", "text": "第23回『このミステリーがすごい！』大賞・文庫グランプリの受賞作です。", "sources": [["版元ドットコムの書誌ページ", "https://www.hanmoto.com/bd/isbn/9784299064042"]]},
+   {"word": "ドラマ化", "text": "2026年7月に読売テレビ・日本テレビ系で連続ドラマになりました。", "sources": [["WEBザテレビジョンの番組ページ", "https://thetv.jp/program/0001075987/1/"]]}]},
+  {"title": "すべてがFになる", "isbn": ["9784062639248"], "facts": [
+   {"word": "第1回メフィスト賞", "text": "第1回メフィスト賞の受賞作です。", "sources": [["ダ・ヴィンチWeb「メフィスト賞」歴代受賞作品 一覧", "https://ddnavi.com/article/1303182/a/7/"]]},
+   {"word": "ドラマ化", "text": "2014年にフジテレビでドラマになりました。", "sources": [["WEBザテレビジョンの番組ページ", "https://thetv.jp/program/0000827558/"]]}]},
+  {"title": "白夜行", "isbn": ["9784087474398"], "facts": [
+   {"word": "ドラマ・映画化", "text": "2006年にTBSでドラマになり、2011年には映画も公開されました。", "sources": [["映画.comの作品ページ", "https://eiga.com/movie/55364/"], ["WEBザテレビジョンの番組ページ", "https://thetv.jp/program/0000002624/1/"]]}]},
+  {"title": "塩狩峠", "isbn": ["9784101162010"], "facts": [
+   {"word": "映画化", "text": "1973年に映画『塩狩峠』が公開されました。", "sources": [["ジョルダン映画の作品ページ", "https://movie.jorudan.co.jp/film/20018/"]]}]},
+  {"title": "本日は、お日柄もよく", "isbn": ["9784198937065"], "facts": [
+   {"word": "ドラマ化", "text": "2017年にWOWOWで連続ドラマになりました。", "sources": [["WEBザテレビジョンの番組ページ", "https://thetv.jp/program/0000916158/"]]}]},
+  {"title": "暗いところで待ち合わせ", "isbn": ["9784344402140"], "facts": [
+   {"word": "映画化", "text": "2006年に映画『暗いところで待ち合わせ』が公開されました。", "sources": [["ジョルダン映画の作品ページ", "https://movie.jorudan.co.jp/film/37840/"]]}]},
+  {"title": "傲慢と善良", "isbn": ["9784022650597"], "facts": [
+   {"word": "映画化", "text": "2024年に映画『傲慢と善良』が公開されました。", "sources": [["MOVIE WALKER PRESSの記事", "https://press.moviewalker.jp/news/article/1192590/"]]}]},
+  {"title": "心めくり／幸せさがし／夢のつづき", "isbn": ["9784065459997"], "synopsis": false, "facts": []},
+  {"title": "ハウスメイド", "isbn": ["9784151867019"], "author": "フリーダ・マクファデン 高橋知子", "facts": [
+   {"word": "映画化", "text": "2026年11月27日に映画『ハウスメイド』が日本で公開されました。", "sources": [["映画.comの作品ページ", "https://eiga.com/movie/105283/"]]}]},
+  {"title": "アルジャーノンに花束を", "isbn": ["9784150413330"], "author": "ダニエル・キイス 小尾芙佐", "facts": [
+   {"word": "ドラマ化", "text": "2015年にTBSでドラマになりました。", "sources": [["WEBザテレビジョンの番組ページ", "https://thetv.jp/program/0000851404/"]]}]}
+ ]
+}

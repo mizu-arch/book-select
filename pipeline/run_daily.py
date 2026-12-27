@@ -21,7 +21,7 @@ from .choose import choose
 from .collect import BOOK_HINTS, MEDIA_KEYWORDS, collect
 from . import archive, feature, monthly, render, weekly
 from .render import archive_page, book_page, go_page, render_site, robots_txt, sitemap_xml
-from . import access_report, blurb, covers, dashboard, rakuten, sales, sns_stats, social
+from . import access_report, blurb, covers, dashboard, facts, rakuten, sales, sns_stats, social
 from .resolve import ndl_resolver, resolve_candidates
 from .verify import verify
 
@@ -174,6 +174,11 @@ def main() -> int:
         history = archive.load_history(a.data)
         render.SIDEBAR_FEATURES = features   # どのページにも出すサイドバー（特集・月ごとのまとめ）
         render.SIDEBAR_MONTHS = list(monthly.by_month(history))
+        try:   # 本のページの題名と紹介文に入れる事実（失敗しても、無しでページを作る）
+            render.BOOK_FACTS = facts.merge(facts.load(a.site_config.parent / "book_facts.json"), facts.prize_facts(features))
+            render.BOOK_LABELS = facts.labels(set(history), a.data / "labels.json")
+        except Exception as e:
+            print("book facts failed:", e)
         a.site.mkdir(parents=True, exist_ok=True)
         (a.site / "index.html").write_text(
             render_site(json.loads(picks_file.read_text()), a.today, aff_id, features))

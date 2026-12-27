@@ -21,6 +21,8 @@ def load(path: Path) -> list[dict]:
 
 
 def _item(it: dict, affiliate_id: str) -> str:
+    if it.get("none"):   # 受賞作なし。表紙も楽天へのボタンも出さない
+        return '<article class="bk"><h3>受賞作なし</h3></article>'
     isbn = "".join(c for c in it.get("isbn", "") if c.isdigit())
     title, author = it["title"], it.get("author", "")
     # 本になっていない作品・ISBNが分からない作品は、表紙の枠を出さず文字だけにする

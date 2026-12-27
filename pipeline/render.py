@@ -409,7 +409,10 @@ def _hero_promo(features: list[dict] | None) -> str:
     if not features:
         return ""
     by_slug = {f["slug"]: f for f in features}
-    chosen = [(by_slug[s], mark, label) for s, mark, label in PROMO_CHIPS if s in by_slug]
+    def announced(f: dict) -> bool:   # 芥川賞・直木賞の結果が入ったら、「候補作」の呼びかけをやめる
+        return f["slug"].startswith("akutagawa-naoki-") and any(
+            it.get("winner") or it.get("none") for g in f.get("groups", []) if "前回" not in g.get("name", "") for it in g.get("items", []))
+    chosen = [(by_slug[s], mark, "受賞作の発表" if announced(by_slug[s]) else label) for s, mark, label in PROMO_CHIPS if s in by_slug]
     for f in features:   # 決め打ちの2件が無ければ、先頭から2件を出す
         if len(chosen) >= 2:
             break
@@ -484,28 +487,86 @@ def render_site(picks: list[dict], today: date, affiliate_id: str = "", features
                  "https://bookselect.jp/", main, top=top)
 
 
+# 本ごとの受賞・映像化などの事実と、レーベル名（isbn → …）。run_daily が facts.py で用意して設定する。
+BOOK_FACTS: dict[str, dict] = {}
+BOOK_LABELS: dict[str, str] = {}
+SYNOPSIS_MIN = 100   # これより短い紹介は宣伝文だけのことが多いので、題名で「あらすじ」とは書かない
+
+
+def _first_author(raw: str) -> str:
+    """題名に入れる著者名。訳者などが並ぶときは先頭の1人だけにする。"""
+    people = (raw or "").split()
+    if not people:
+        return ""
+    if not any(re.search(r"[,／]", p) for p in people) and len(people) == 2 and all(len(p) <= 3 for p in people):
+        return _author("".join(people))   # 『夏目 漱石』のように姓と名が分かれている
+    first = re.sub(r"／(著|作|文|編|訳|絵|原作|監修).*$", "", people[0])   # 『三浦／しをん』の／は姓と名の区切り
+    first = re.sub(r",?\d{4}-(\d{4})?$", "", first)
+    if "," in first and not re.search(r"[぀-ヿ一-鿿]", first):   # 『Keyes,Daniel』→『Daniel Keyes』
+        family, given = first.split(",")[:2]
+        return f"{given} {family}".strip()
+    return _author(first)
+
+
+def _book_title(title: str, author: str, form: str, words: list[str], has_synopsis: bool) -> str:
+    """検索される言葉（書名・著者・文庫・あらすじ・受賞・映像化）を、確かめられたものだけ題名に入れる。"""
+    head = f"『{title}』{author}" + (f"（{form}）" if form else "")
+    head += "のあらすじ" if has_synopsis else ""
+    tail = "・".join(words) or ("話題の理由" if has_synopsis else "話題の理由と本の情報")
+    return f"{head}｜{tail}｜BOOK SELECT"
+
+
+def _intro(title: str, who: str, form: str, publisher: str, facts: list[dict]) -> str:
+    """紹介文。書誌データと、出典を確かめた事実だけで組み立てる。"""
+    made = "、".join(x for x in (form, publisher if publisher != form else "") if x)
+    first = f"『{title}』は、{who}の本です" if who else f"『{title}』の情報です"
+    text = first + (f"（{made}）。" if made else "。") + "".join(f.get("text", "") for f in facts)
+    srcs: list[str] = []
+    for f in facts:
+        for name, url in f.get("sources", []):
+            a = f'<a href="{html.escape(url)}" rel="noopener{"" if url.startswith("https://bookselect.jp/") else " nofollow"}" style="text-decoration:underline">{html.escape(name)}</a>'
+            if _safe_url(url) and a not in srcs:
+                srcs.append(a)
+    return (f'<p class="syn">{html.escape(text)}</p>'
+            + (f'<p class="meta">出典: {"、".join(srcs)}</p>' if srcs else ""))
+
+
 def book_page(b: dict, affiliate_id: str = "") -> str:
     """本ごとのページ。話題になった根拠（出典と日付）を残す。検索から直接入る入口になる。"""
+    from .facts import form as book_form
     b = _display(b)
     isbn = _isbn(b)
     title = b["title"]
+    known = BOOK_FACTS.get(isbn) or {}
+    facts = known.get("facts") or []
+    if known.get("author"):
+        b["author"] = known["author"]
+    form = book_form(b, BOOK_LABELS.get(isbn, ""))
+    who = _first_author(b.get("author", ""))
     why = "".join(_evidence_li(e) for e in b.get("evidence", []))
     blurb = f'<p class="blurb">{html.escape(b["blurb"])}</p>' if b.get("blurb") else ""
+    has_text = bool((b.get("description") or "").strip())
+    has_synopsis = has_text and len(b["description"]) >= SYNOPSIS_MIN and known.get("synopsis", True)
     desc = (f'<p class="syn">{html.escape(_short(b["description"], 600))}</p>'
-            '<p class="meta">あらすじは出版社による内容紹介です（読書メーター・楽天ブックスより）</p>') if b.get("description") else ""
+            '<p class="meta">あらすじは出版社による内容紹介です（読書メーター・楽天ブックスより）</p>') if has_text else ""
     when = ""
     if b.get("days"):
         when = (f'<p class="au">BOOK SELECTで話題として取り上げた日: {html.escape(b["days"][0])}'
                 + (f"（最後に掲載: {html.escape(b['days'][-1])}）" if b["days"][-1] != b["days"][0] else "") + "</p>")
     sub = _sub(b)
+    intro = _intro(title, who, form, b.get("publisher", ""), facts)
     body = (f'<main>{nav("home", "archive")}'
             f'<section class="bookpage">{_cover(b)}<div>{_badge(b)}'
-            f'<h1>{html.escape(title)}</h1><div class="au">{html.escape(sub)}</div>{_meta(b)}{blurb}{desc}{when}'
+            f'<h1>{html.escape(title)}</h1><div class="au">{html.escape(sub)}</div>{_meta(b)}{blurb}{intro}{desc}{when}'
             f'<div class="quote">なぜ話題なのか<small>下のリンクから元の記事で確かめられます</small>'
             f'<ul style="margin:6px 0 0;padding-left:1.2em;font-size:12.5px">{why}</ul></div>'
             f'{_shop(b, affiliate_id)}</div></section></main>')
-    d = f"『{title}』（{sub}）が話題になっている理由を、出典つきで紹介。" if sub else f"『{title}』が話題になっている理由を、出典つきで紹介。"
-    out = _page(f"『{title}』｜{_source_name(b)}｜BOOK SELECT", d, f"https://bookselect.jp/book/{isbn}/", body)
+    inside = "／".join(x for x in (who, form or b.get("publisher", "")) if x)
+    d = (f"『{title}』" + (f"（{inside}）" if inside else "")
+         + ("のあらすじと、話題になっている理由を出典つきで紹介。" if has_synopsis else "が話題になっている理由を、出典つきで紹介。")
+         + "".join(f.get("text", "") for f in facts))
+    words = [f["word"] for f in facts if f.get("word")]
+    out = _page(_book_title(title, who, form, words, has_synopsis), d, f"https://bookselect.jp/book/{isbn}/", body)
     return out.replace("</head>", _book_jsonld(b, isbn) + "</head>", 1)
 
 
