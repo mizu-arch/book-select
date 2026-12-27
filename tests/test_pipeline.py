@@ -1023,6 +1023,13 @@ class FeatureTests(unittest.TestCase):
         self.assertIn('"@type": "Book"', page)
         self.assertIn('"isbn": "9784101010014"', page)
         self.assertIn('"name": "夏目漱石"', page)
+        render.SITE_VERIFICATION = ["abc123", "def456"]   # 複数のアカウントで確認するとき
+        try:
+            page = render.book_page(b)
+        finally:
+            render.SITE_VERIFICATION = ""
+        for code in ("abc123", "def456"):
+            self.assertIn(f'<meta name="google-site-verification" content="{code}">', page)
 
     def test_history_list_pages(self):
         from pipeline import feature

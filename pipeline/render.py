@@ -328,7 +328,7 @@ def _footer() -> str:
             "当サイトはアフィリエイト広告（楽天ブックス）を含みます。</p>")
 
 
-# Google Search Console の所有確認コード（config/site.json の google_site_verification）。run_daily が設定する。
+# Google Search Console の所有確認コード（config/site.json の google_site_verification）。run_daily が設定する。複数のアカウントで確認するときはリストにする。
 SITE_VERIFICATION = ""
 
 
@@ -374,8 +374,8 @@ def _sidebar() -> str:
 
 def _page(title: str, desc: str, canonical: str, body: str, og_title: str = "", top: str = "") -> str:
     t, d = html.escape(title), html.escape(desc)
-    verify = (f'<meta name="google-site-verification" content="{html.escape(SITE_VERIFICATION)}">\n'
-              if SITE_VERIFICATION else "")
+    codes = [SITE_VERIFICATION] if isinstance(SITE_VERIFICATION, str) else SITE_VERIFICATION
+    verify = "".join(f'<meta name="google-site-verification" content="{html.escape(c)}">\n' for c in codes if c)
     return f"""<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{t}</title>
