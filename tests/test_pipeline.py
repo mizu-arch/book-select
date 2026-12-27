@@ -1009,6 +1009,16 @@ class FeatureTests(unittest.TestCase):
         finally:
             render.SIDEBAR_FEATURES, render.SIDEBAR_MONTHS = [], []
 
+    def test_go_pages_are_rewritten_for_past_books(self):
+        from pipeline.run_daily import write_go_pages
+        site = Path(tempfile.mkdtemp())
+        write_go_pages(site, {"9784101010014"}, "old.id")
+        write_go_pages(site, {"9784101010014", "9784120060694"}, "new.id")
+        for isbn in ("9784101010014", "9784120060694"):
+            page = (site / "go" / isbn / "index.html").read_text()
+            self.assertIn("/hgc/new.id/", page)
+            self.assertNotIn("old.id", page)
+
     def test_verification_tag_and_book_jsonld(self):
         from pipeline import render
         b = {"isbn": "9784101010014", "title": "吾輩は猫である", "author": "夏目,漱石,1867-1916", "publisher": "新潮社",

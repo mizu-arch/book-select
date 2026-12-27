@@ -137,6 +137,13 @@ def new_failures(names: list[str], state_file: Path, today: date) -> list[str]:
     return fresh
 
 
+def write_go_pages(site: Path, isbns: set[str], affiliate_id: str) -> None:
+    """楽天への中継ページを書く。過去に載せた本も毎回書き直し、IDの変更とリンク切れに備える。"""
+    for isbn in isbns:
+        (site / "go" / isbn).mkdir(parents=True, exist_ok=True)
+        (site / "go" / isbn / "index.html").write_text(go_page(isbn, affiliate_id))
+
+
 PRIVATE_DIR = Path("/var/www/bookselect-private/d")   # 公開フォルダの外。nginxのパスワード認証つきでだけ配信する
 
 
@@ -176,11 +183,8 @@ def main() -> int:
                 if (base / name).exists():
                     (a.site / name).write_bytes((base / name).read_bytes())
                     break
-        for b in json.loads(picks_file.read_text()):
-            isbn = "".join(c for c in b.get("isbn", "") if c.isdigit())
-            if isbn:
-                (a.site / "go" / isbn).mkdir(parents=True, exist_ok=True)
-                (a.site / "go" / isbn / "index.html").write_text(go_page(isbn, aff_id))
+        picked = ("".join(c for c in b.get("isbn", "") if c.isdigit()) for b in json.loads(picks_file.read_text()))
+        write_go_pages(a.site, {i for i in picked if i} | set(history), aff_id)
         for isbn, b in history.items():   # 本ごとの永続ページ（過去に載せた本も残す）
             (a.site / "book" / isbn).mkdir(parents=True, exist_ok=True)
             (a.site / "book" / isbn / "index.html").write_text(book_page(b, aff_id))
