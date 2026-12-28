@@ -769,6 +769,62 @@ class FairChooseTests(unittest.TestCase):
         self.assertNotEqual(a, b)
 
 
+class ReviewSlotTests(unittest.TestCase):
+    """書評などの枠: 読書メーターだけで8冊が埋まらないようにする。"""
+    _bm = staticmethod(FairChooseTests._v)
+
+    @staticmethod
+    def _rv(i, pub, url=None, day=TODAY.isoformat()):
+        isbn = f"97841{i:07d}"
+        book = BookInfo(isbn, f"書評本{i}", "著者", pub, "202612", "", "")
+        c = Candidate("", isbn, "読売新聞の書評", url or f"https://r.com/{i}", day)
+        return Verified(c, book, True, "", ["根拠"])
+
+    @staticmethod
+    def _reviewed(picks):
+        return [p for p in picks if p["media"] != ["読書メーターで話題"]]
+
+    def test_four_reviewed_books_alternate_with_ranking(self):
+        vs = [self._bm(i, f"社{i}", i) for i in range(1, 21)] + [self._rv(i, f"評{i}") for i in range(1, 11)]
+        picks = choose(vs, set(), TODAY)
+        self.assertEqual(len(picks), 8)
+        self.assertEqual([p["title"] for p in picks[::2]], ["本1", "本2", "本3", "本4"])
+        self.assertEqual(len(self._reviewed(picks[1::2])), 4)
+        self.assertEqual([p["rank"] for p in picks], list(range(1, 9)))
+        self.assertFalse([k for p in picks for k in p if k.startswith("_")])   # 内部用の値を残さない
+
+    def test_short_side_is_filled_by_the_other(self):
+        bm = [self._bm(i, f"社{i}", i) for i in range(1, 21)]
+        rv = [self._rv(i, f"評{i}") for i in range(1, 11)]
+        self.assertEqual(len(self._reviewed(choose(bm + rv[:1], set(), TODAY))), 1)
+        self.assertEqual(len(choose(bm + rv[:1], set(), TODAY)), 8)
+        self.assertEqual(len(choose(rv, set(), TODAY)), 8)          # 読書メーターが取れない日
+        self.assertEqual(len(self._reviewed(choose(bm[:2] + rv, set(), TODAY))), 6)
+
+    def test_one_book_per_article(self):
+        # 1本の書評が上下巻を取り上げていても、枠を2つ使わない。
+        bm = [self._bm(i, f"社{i}", i) for i in range(1, 21)]
+        rv = [self._rv(1, "A", "https://r.com/x"), self._rv(2, "B", "https://r.com/x"), self._rv(3, "C", day="2026-12-10")]
+        self.assertEqual(len(self._reviewed(choose(bm + rv, set(), TODAY))), 2)
+
+    def test_publisher_cap_covers_both_sides(self):
+        vs = [self._bm(i, "新潮社", i) for i in range(1, 5)] + [self._bm(i, f"社{i}", i) for i in range(5, 15)]
+        vs += [self._rv(i, "新潮社") for i in range(1, 5)] + [self._rv(i, f"評{i}") for i in range(5, 10)]
+        picks = choose(vs, set(), TODAY)
+        self.assertEqual(len(picks), 8)
+        self.assertEqual(sum(p["publisher"] == "新潮社" for p in picks), 2)
+        self.assertEqual(len(self._reviewed(picks)), 4)
+
+    def test_book_in_both_counts_as_reviewed(self):
+        both = self._bm(1, "社1", 1)
+        review = Verified(Candidate("", both.book.isbn, "読売新聞の書評", "https://r.com/1", TODAY.isoformat()),
+                          both.book, True, "", ["根拠"])
+        vs = [both, review] + [self._bm(i, f"社{i}", i) for i in range(2, 21)] + [self._rv(i, f"評{i}") for i in range(2, 11)]
+        picks = choose(vs, set(), TODAY)
+        self.assertEqual(len(self._reviewed(picks)), 4)
+        self.assertIn(both.book.isbn, [p["isbn"] for p in picks])
+
+
 class FunnelReportTests(unittest.TestCase):
     def test_report_shows_publishers_and_funnel(self):
         from pipeline.run_daily import daily_report_text

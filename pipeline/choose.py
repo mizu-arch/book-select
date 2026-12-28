@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from datetime import date
 
+from .bookmeter import SOURCE as BOOKMETER
 from .models import BookInfo, Verified
 
 
@@ -24,6 +25,7 @@ def unpublishable(book: BookInfo, today: date) -> str:
 
 
 MAX_PER_PUBLISHER = 2     # 8冊のうち、同じ出版社（グループ）は2冊まで
+REVIEW_SLOTS = 4          # 8冊のうち、書評など読書メーター以外で取り上げられた本の枠
 RANK_SPAN = 40            # 読書メーターの順位を点数にする幅（1位=20点、40位=0点）
 
 
@@ -43,25 +45,40 @@ def _tiebreak(today: date, isbn: str) -> str:
     return hashlib.sha1(f"{today.isoformat()}:{isbn}".encode()).hexdigest()
 
 
-def _limit_per_publisher(ranked: list[dict], n: int, cap: int) -> list[dict]:
-    """上位から順に取り、同じ出版社がcap冊を超える分は後回しにする。足りなければ後回し分で埋める。"""
+def _mix(ranked: list[dict], n: int, cap: int) -> list[dict]:
+    """読書メーターの本と、書評など（読書メーター以外でも取り上げられた本）を、交互に選ぶ。
+
+    点数だけで競わせると、毎日「今日の日付」と順位の加点がつく読書メーターが必ず勝つため、枠を分けている。
+    同じ出版社はcap冊まで、1本の記事から選ぶのは1冊まで。足りなければ、残りから点数順に埋める。
+    """
     taken: list[dict] = []
-    later: list[dict] = []
     count: dict[str, int] = defaultdict(int)
-    for r in ranked:
-        k = publisher_key(r["publisher"])
-        if k and count[k] >= cap:
-            later.append(r)
-            continue
-        count[k] += 1
+    used_urls: set[str] = set()
+
+    def next_from(reviewed: bool) -> dict | None:
+        for r in ranked:
+            k = publisher_key(r["publisher"])
+            if (bool(r["_review_urls"]) == reviewed and r not in taken
+                    and not (k and count[k] >= cap)
+                    and not (reviewed and r["_review_urls"] <= used_urls)):
+                return r
+        return None
+
+    reviews = 0
+    while len(taken) < n:
+        want_review = len(taken) % 2 == 1 and reviews < REVIEW_SLOTS
+        r = next_from(want_review) or next_from(not want_review)
+        if r is None:
+            break
         taken.append(r)
-        if len(taken) == n:
-            return taken
-    return (taken + later)[:n]
+        count[publisher_key(r["publisher"])] += 1
+        used_urls |= r["_review_urls"]
+        reviews += bool(r["_review_urls"])
+    return (taken + [r for r in ranked if r not in taken])[:n]
 
 
 def choose(verified: list[Verified], published: set[str], today: date, n: int = 8) -> list[dict]:
-    """確かめ済みの候補を本ごとにまとめ、話題の強さ順に n 冊選ぶ。"""
+    """確かめ済みの候補を本ごとにまとめ、話題の強さをもとに n 冊選ぶ（書評などの枠つき）。"""
     groups: dict[str, list[Verified]] = defaultdict(list)
     for v in verified:
         if v.ok and v.book and v.book.isbn not in published and not unpublishable(v.book, today):
@@ -85,13 +102,15 @@ def choose(verified: list[Verified], published: set[str], today: date, n: int = 
             "description": vs[0].book.description,
             "heat": heat,
             "_rank": best_rank or 999,
+            "_review_urls": {v.candidate.source_url for v in vs if v.candidate.source != BOOKMETER},
             "when": latest.isoformat(),
             "media": sorted(sources),
             "evidence": [e for v in vs for e in v.evidence],
         })
     ranked.sort(key=lambda r: (-r["heat"], r["_rank"], _tiebreak(today, r["isbn"])))
-    picks = _limit_per_publisher(ranked, n, MAX_PER_PUBLISHER)
+    picks = _mix(ranked, n, MAX_PER_PUBLISHER)
     for i, r in enumerate(picks, 1):
         r["rank"] = i
         r.pop("_rank", None)
+        r.pop("_review_urls", None)
     return picks
