@@ -963,6 +963,20 @@ class FeatureTests(unittest.TestCase):
         self.assertIn("/special/akutagawa-naoki-176/", render_site([], TODAY, "", fs))
         self.assertIn("https://bookselect.jp/special/honya-taisho-2027/", sitemap_xml(TODAY, {}, fs))
 
+    def test_reprint_feature_notes_and_store_only(self):
+        """復刊のまとめ: 本ごとのひとことを出し、書店限定の本は楽天へ案内しない。"""
+        from pipeline import feature
+        fs = [f for f in feature.load(Path(__file__).resolve().parent.parent / "config" / "features.json") if f["slug"] == "fukkan-2026"]
+        site = Path(tempfile.mkdtemp())
+        feature.write(site, fs, "aff")
+        page = (site / "special" / "fukkan-2026" / "index.html").read_text()
+        self.assertIn("将軍の死亡時刻と遺言の謎に", page)
+        self.assertIn("/go/9784488183059/", page)
+        self.assertIn("トオリヌケ キンシ", page)
+        self.assertNotIn("/go/9784166305117/", page)
+        self.assertFalse((site / "go" / "9784166305117").exists())
+        self.assertNotIn('padding:0"></ul>', page)   # 本の無い見出しに空の一覧を出さない
+
     def test_headline_reads_as_one_sentence(self):
         """見出しは一文字ずつ飾るが、文としては元のまま読める。"""
         import re

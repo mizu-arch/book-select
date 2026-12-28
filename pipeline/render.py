@@ -425,9 +425,10 @@ def _hero_promo(features: list[dict] | None) -> str:
 
 
 TAGS = {"akutagawa-naoki-176": "文学賞", "akutagawa-naoki-history": "文学賞", "honya-taisho-2027": "文学賞",
-        "honya-taisho-history": "文学賞", "book-ranking-2026": "ランキング", "gensaku-2027": "映像化原作"}
+        "honya-taisho-history": "文学賞", "book-ranking-2026": "ランキング", "gensaku-2027": "映像化原作",
+        "fukkan-2026": "復刊・重版"}
 FEATURE_ICONS = {"honya-taisho-2027": "store", "honya-taisho-history": "store"}   # 書店員が選ぶ賞なので、お店
-TAG_ICONS = {"文学賞": "pen", "ランキング": "trophy", "映像化原作": "film"}
+TAG_ICONS = {"文学賞": "pen", "ランキング": "trophy", "映像化原作": "film", "復刊・重版": "book"}
 
 
 def _feature_icon(f: dict) -> str:
