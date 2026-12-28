@@ -48,6 +48,7 @@ def _row(it: dict, affiliate_id: str) -> str:
     y = f'<span class="au" style="display:inline-block;margin-right:.6em">{html.escape(it.get("year", ""))}</span>'
     if it.get("none"):
         return f'<li class="row">{y}受賞作なし</li>'
+    note = f'<br><span class="au">{html.escape(it["note"])}</span>' if it.get("note") else ""
     isbn = "".join(c for c in it.get("isbn", "") if c.isdigit())
     title, author = it["title"], it.get("author", "")
     if isbn:
@@ -57,8 +58,10 @@ def _row(it: dict, affiliate_id: str) -> str:
         thumb = f'<div class="cover ph" role="img" aria-label="{html.escape(title)}">{html.escape(title[:1])}</div>'
         url = rakuten_link(f'{title} {author}', affiliate_id)
         link = f'<a class="more" href="{html.escape(url)}" rel="noopener sponsored nofollow">楽天ブックスで探す</a>'
+    if it.get("store_only"):   # 決まった書店の店頭だけで売る本。楽天へは案内しない
+        link = ""
     return (f'<li class="row"><span class="row-cover">{thumb}</span><span class="row-text">{y}'
-            f'<b>『{html.escape(title)}』</b> {html.escape(author)}<br>{link}</span></li>')
+            f'<b>『{html.escape(title)}』</b> {html.escape(author)}{note}{"<br>" + link if link else ""}</span></li>')
 
 
 def _jsonld(f: dict) -> str:
@@ -87,7 +90,7 @@ def page(f: dict, affiliate_id: str = "") -> str:
         about = f'<p class="syn">{html.escape(g["about"])}</p>' if g.get("about") else ""
         if g.get("style") == "list":
             rows = "".join(_row(it, affiliate_id) for it in g.get("items", []))
-            groups += f'<h2 class="sec-t">{html.escape(g["name"])}</h2>{about}<ul class="alist" style="list-style:none;padding:0">{rows}</ul>'
+            groups += f'<h2 class="sec-t">{html.escape(g["name"])}</h2>{about}' + (f'<ul class="alist" style="list-style:none;padding:0">{rows}</ul>' if rows else "")
             continue
         cards = "".join(_item(it, affiliate_id) for it in g.get("items", []))
         groups += f'<h2 class="sec-t">{html.escape(g["name"])}</h2>{about}<div class="shelf" style="margin-top:18px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">{cards}</div>'
@@ -126,7 +129,7 @@ def write(site: Path, features: list[dict], affiliate_id: str = "") -> None:
             from .render import go_page
             for it in g.get("items", []):
                 isbn = "".join(c for c in it.get("isbn", "") if c.isdigit())
-                if isbn:
+                if isbn and not it.get("store_only"):
                     (site / "go" / isbn).mkdir(parents=True, exist_ok=True)
                     (site / "go" / isbn / "index.html").write_text(go_page(isbn, affiliate_id))
     if features:
