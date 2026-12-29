@@ -1261,3 +1261,31 @@ class SalesImportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             self.assertEqual(sales.update(Path(t), (t + "/none-*.csv",)), 0)
             self.assertFalse((Path(t) / "sales.json").exists())
+
+
+class AutomatedVisitorTest(unittest.TestCase):
+    """写真まで読み込む巡回プログラムは、大量のページを開くことで見分ける。"""
+
+    def _line(self, ip, minute, path):
+        return (f'{ip} - - [28/Dec/2026:{9 + minute // 60:02d}:{minute % 60:02d}:00 +0900] "GET {path} HTTP/1.1" '
+                f'200 100 "-" "Mozilla/5.0"')
+
+    def _run(self, gap, pages):
+        from pipeline import access_report as ar
+        lines = [self._line("9.9.9.9", 0, "/hero.jpg")]
+        lines += [self._line("9.9.9.9", i * gap, f"/book/{i}/") for i in range(pages)]
+        lines += [self._line("1.1.1.1", 0, "/hero.jpg"), self._line("1.1.1.1", 1, "/")]
+        return ar.summarize(lines, date(2026, 12, 28))
+
+    def test_fast_crawl_is_excluded(self):
+        s = self._run(gap=0, pages=30)
+        self.assertEqual((s["visitors"], s["views"], s["auto_visitors"], s["auto_views"]), (1, 1, 1, 30))
+
+    def test_slow_crawl_over_the_day_is_excluded(self):
+        s = self._run(gap=5, pages=80)
+        self.assertEqual((s["visitors"], s["views"], s["auto_views"]), (1, 1, 80))
+
+    def test_keen_reader_is_counted(self):
+        s = self._run(gap=1, pages=15)
+        self.assertEqual((s["visitors"], s["views"], s["auto_visitors"]), (2, 16, 0))
+

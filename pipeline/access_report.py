@@ -14,6 +14,8 @@ LINE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+)[^"]*" (\d{3}) \S+ "
 BOT = re.compile(r"bot|spider|crawl|slurp|curl|python|wget|monitor|uptime|headless|preview|facebookexternalhit", re.I)
 BURST_WINDOW = timedelta(minutes=10)   # この時間内に
 BURST_BOOKS = 5                         # この冊数を超えて中継ページを開いたら、巡回プログラムとみなす
+PAGE_BURST = 20                         # この時間内に、この数を超えて違うページを開いたら、自動の巡回とみなす
+PAGE_DAY_MAX = 50                       # 1日にこの回数を超えて開いた相手も、自動の巡回とみなす
 ASSET = re.compile(r"\.(png|jpe?g|gif|svg|ico|css|js|txt|xml|webp|woff2?)$", re.I)
 
 
@@ -65,6 +67,26 @@ def _is_burst(taps: list[tuple[datetime, str]]) -> bool:
     return False
 
 
+def _automated(pages_ev: list[tuple[str, str, str]], times: list[datetime]) -> set[str]:
+    """写真まで読み込んで人のように見えても、人には無理な量のページを開く相手。"""
+    seen: dict[str, list[tuple[datetime, str]]] = {}
+    for (ip, path, _), when in zip(pages_ev, times):
+        seen.setdefault(ip, []).append((when, path))
+    auto = set()
+    for ip, t in seen.items():
+        t.sort()
+        start = 0
+        for end in range(len(t)):
+            while t[end][0] - t[start][0] > BURST_WINDOW:
+                start += 1
+            if len({p for _, p in t[start:end + 1]}) > PAGE_BURST:
+                auto.add(ip)
+                break
+        if len(t) > PAGE_DAY_MAX:
+            auto.add(ip)
+    return auto
+
+
 def _count_clicks(taps: dict[str, list[tuple[datetime, str]]], human: set[str]) -> Counter:
     """人が押したとみられるクリックだけを、同じ人・同じ本は1日1回として数える。"""
     clicks: Counter = Counter()
@@ -79,6 +101,7 @@ def summarize(lines: list[str], day: date) -> dict:
     ①ページの写真（/hero.jpg）まで読み込んだ  ②SNS・検索などの参照元から来た。
     楽天ブックスへのリンクを開いただけでは人とみなさない（参照元を名乗って全リンクを開く巡回プログラムがあるため）。"""
     pages_ev: list[tuple[str, str, str]] = []   # (ip, path, source)
+    times: list[datetime] = []
     human: set[str] = set()
     taps: dict[str, list[tuple[datetime, str]]] = {}   # ip → 楽天ブックスへのリンクを開いた時刻と本
     for ln in lines:
@@ -108,6 +131,10 @@ def summarize(lines: list[str], day: date) -> dict:
         if src != "直接・その他":
             human.add(ip)
         pages_ev.append((ip, path, src))
+        times.append(when)
+    auto = _automated(pages_ev, times) & human
+    auto_views = sum(1 for ip, _, _ in pages_ev if ip in auto)
+    human -= auto
     clicks = _count_clicks(taps, human)
     came_from: dict[str, str] = {}   # 1人につき1つ。その日の最初の、サイト外の流入元
     sources: Counter = Counter()
@@ -122,13 +149,16 @@ def summarize(lines: list[str], day: date) -> dict:
         pages[path] += 1
         sources[src] += 1
     return {"views": views, "visitors": len(came_from), "sources": sources, "pages": pages, "clicks": clicks,
-            "visitor_sources": Counter(came_from.values()), "raw_views": len(pages_ev)}
+            "visitor_sources": Counter(came_from.values()), "raw_views": len(pages_ev),
+            "auto_visitors": len(auto), "auto_views": auto_views}
 
 
 def report_text(s: dict, day: date, titles: dict | None = None) -> str:
     titles = titles or {}
     out = [f"BOOK SELECT アクセス報告（{day.month}/{day.day}）",
            f"訪問者 約{s['visitors']}人、ページの表示 {s['views']}回"]
+    if s.get("auto_views"):
+        out.append(f"（自動の巡回とみられる {s['auto_visitors']}件・{s['auto_views']}回は除いています）")
     if s["sources"]:
         out.append("流入元: " + "、".join(f"{k} {v}" for k, v in s["sources"].most_common(5)))
     if s["clicks"]:
